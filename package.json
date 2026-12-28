@@ -1,6 +1,6 @@
 {
   "name": "spawow",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Site de guilde S.P.A (WoW Forever)",
   "main": "server.js",

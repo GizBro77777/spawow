@@ -4,11 +4,514 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>S.P.A - WoW Forever</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0f14;color:#f2efe6;font-family:Inter,system-ui,sans-serif;font-size:14px}
+a{color:inherit;text-decoration:none;cursor:pointer}
+button,input,select{font:inherit;color:inherit}
+.hdr{height:72px;padding:0 40px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1d222c;gap:16px}
+.brand{display:flex;align-items:center;gap:12px;font-family:Georgia,serif;font-size:20px;color:#c9a227}
+.brand img{width:44px;height:44px;border-radius:10px;object-fit:cover}
+.nav{display:flex;gap:28px;font-size:15px;color:#9aa0ab}
+.right{display:flex;align-items:center;gap:12px;color:#c9ccd3}
+.av{width:32px;height:32px;border-radius:50%;background:#262b36;border:1px solid #c9a227}
+.pill{color:#c9a227;border:1px solid #c9a227;border-radius:6px;padding:4px 10px;font-size:13px}
+main{padding:28px 40px;max-width:1280px;margin:0 auto}
+.card{background:#161a22;border:1px solid #262b36;border-radius:12px;padding:22px}
+.eyebrow{font-size:12px;letter-spacing:2px;color:#7b8190}
+h1{font-family:Georgia,serif;font-weight:400;font-size:28px;margin:6px 0 16px}
+h2{font-family:Georgia,serif;font-weight:400;font-size:20px;margin:0 0 10px}
+.btn{background:transparent;border:1px solid #303644;border-radius:8px;padding:9px 16px;cursor:pointer;color:#c9ccd3;display:inline-flex;align-items:center;gap:6px}
+.btn.gold{background:#c9a227;border-color:#c9a227;color:#0d0f14}
+.btn.red{border-color:#d88080;color:#d88080}
+.btn:disabled{opacity:.35;cursor:default}
+input,select{background:#0d0f14;border:1px solid #303644;border-radius:8px;padding:9px 12px;width:100%;outline:none}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;gap:18px}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;letter-spacing:1.5px;color:#7b8190;text-align:left;padding:10px 12px;border-bottom:1px solid #262b36;font-weight:400}
+td{padding:12px;border-bottom:1px solid #1d222c;vertical-align:middle}
+.chip{font-size:13px;border-radius:999px;padding:6px 14px;border:1px solid #303644;color:#c9ccd3;cursor:pointer;background:transparent;display:inline-flex;gap:6px;align-items:center}
+.chip.on{background:#c9a227;color:#0d0f14;border-color:#c9a227}
+.err{color:#d88080;min-height:18px}
+.muted{color:#9aa0ab}
+.gold-t{color:#c9a227}
+.foot{font-size:12px;color:#7b8190;margin-top:18px}
+</style>
 </head>
-<body style="margin:0;background:#0d0f14;color:#f2efe6;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">
-  <div style="text-align:center">
-    <h1 style="font-family:Georgia,serif;font-weight:400;color:#c9a227">S.P.A</h1>
-    <p style="color:#9aa0ab">Le site arrive bientôt.</p>
-  </div>
+<body>
+<div id="app"></div>
+<script>
+const app = document.getElementById('app');
+const S = { me: null, profile: null, raids: null, classes: {} };
+const SR = { raid: null, date: null, boss: '' };
+const SR_LIMIT = 2;
+let PROF = null;
+let ADMIN_TAB = 'raids';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const FN = {
+  tank: { label: 'Tank', color: '#6fa8ff', svg: '<path d="M12 2 20 5v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/>' },
+  heal: { label: 'Heal', color: '#6fd38a', svg: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>' },
+  dps:  { label: 'DPS',  color: '#d88080', svg: '<circle cx="12" cy="12" r="10"/>' }
+};
+const icon = k => FN[k] ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="${FN[k].color}" style="vertical-align:-2px">${FN[k].svg}</svg>` : '';
+
+async function api(url, method = 'GET', body) {
+  const opt = { method, credentials: 'same-origin', headers: {} };
+  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('Erreur ' + r.status));
+  return data;
+}
+
+function header(active) {
+  const name = (S.profile && S.profile.char_name) || (S.me && S.me.pseudo) || 'Mon personnage';
+  const link = (k, label, href) => `<a href="#/${href}" style="${active === k ? 'color:#f2efe6' : ''}">${label}</a>`;
+  return `<header class="hdr">
+    <a href="#/accueil" class="brand"><img src="/logo.png" alt="">S.P.A</a>
+    <nav class="nav">${link('accueil', 'Accueil', 'accueil')}${link('raids', 'Raids', 'raids')}${link('sr', 'Soft Reserve', 'sr')}${link('roster', 'Roster', 'roster')}${link('calendrier', 'Calendrier', 'calendrier')}</nav>
+    <div class="right">
+      <div class="av"></div>
+      <a href="#/admin" class="pill" style="${active === 'admin' ? 'background:rgba(201,162,39,.12)' : ''}">Admin</a>
+      <a href="#/profil">${esc(name)}</a>
+      <a data-act="logout" class="muted" style="font-size:12px">Quitter</a>
+    </div>
+  </header>`;
+}
+
+// ---------- Routage ----------
+async function render() {
+  const [page = 'accueil', arg] = (location.hash.replace(/^#\/?/, '') || 'accueil').split('/');
+  if (!S.me && page !== 'connexion') { location.hash = '#/connexion'; return; }
+  if (S.me && page === 'connexion') { location.hash = '#/accueil'; return; }
+  try {
+    if (S.me && !S.raids) S.raids = await api('/api/raids');
+    const views = { connexion: viewLogin, accueil: viewHome, raids: viewRaids, sr: viewSR, roster: viewRoster,
+                    calendrier: viewCalendar, profil: viewProfile, admin: viewAdmin };
+    await (views[page] || viewHome)(arg);
+  } catch (e) {
+    app.innerHTML = `<main><p class="err">${esc(e.message)}</p></main>`;
+  }
+}
+
+// ---------- Connexion ----------
+let LOGIN_MODE = 'login';
+function viewLogin() {
+  const reg = LOGIN_MODE === 'register';
+  app.innerHTML = `<main style="max-width:420px;margin-top:60px">
+    <div style="text-align:center;margin-bottom:24px">
+      <img src="/logo.png" alt="" style="width:110px;height:110px;border-radius:24px;object-fit:cover;margin-bottom:14px">
+      <div class="eyebrow">WOW FOREVER</div>
+      <h1 style="font-size:34px;margin:8px 0">S.P.A</h1>
+      <p class="muted">Connecte-toi pour rejoindre le roster et les raids</p>
+    </div>
+    <div class="card grid" style="gap:14px">
+      <div class="row">
+        <button class="chip ${reg ? '' : 'on'}" data-act="lmode" data-v="login">Se connecter</button>
+        <button class="chip ${reg ? 'on' : ''}" data-act="lmode" data-v="register">Créer un compte</button>
+      </div>
+      <input id="lp" placeholder="Pseudo" autocomplete="username">
+      <input id="lw" type="password" placeholder="Mot de passe" autocomplete="${reg ? 'new-password' : 'current-password'}">
+      ${reg ? `<label class="muted" style="display:flex;gap:8px;align-items:center"><input id="lpick" type="checkbox" style="width:auto"> Je suis invité (Pick-up) : profil supprimé après 7 jours</label>` : ''}
+      <button class="btn gold" data-act="lsubmit" style="justify-content:center">${reg ? 'Créer mon compte' : 'Se connecter'}</button>
+      <div class="err" id="lmsg"></div>
+    </div>
+  </main>`;
+}
+
+// ---------- Accueil ----------
+async function viewHome() {
+  const dates = await api('/api/raid-dates');
+  const next = dates[0];
+  const signups = next ? await api(`/api/raid-dates/${next.id}/signups`) : [];
+  const member = S.me.role === 'member';
+  app.innerHTML = header('accueil') + `<main>
+    <div class="eyebrow">PROCHAIN RAID</div>
+    ${next ? `<div class="card" style="margin:10px 0 18px">
+      <h1 style="margin:0 0 4px">${esc(next.raid_name)}</h1>
+      <div class="muted" style="margin-bottom:16px">${fmt(next.date)} · ${esc(next.heure || '')}${next.note ? ' · ' + esc(next.note) : ''}</div>
+      <div class="row">
+        <button class="btn gold" data-act="sign" data-id="${next.id}" data-s="inscrit">Je m'inscris</button>
+        <button class="btn" data-act="sign" data-id="${next.id}" data-s="peut-etre">Peut-être</button>
+        <a class="btn" href="#/sr/${esc(next.raid_id)}">Réserver un SR</a>
+        ${member ? `<button class="btn red" data-act="absence" data-id="${next.id}">Signaler une absence</button>` : ''}
+      </div>
+      <p class="muted" style="margin:14px 0">Inscrits : ${next.inscrits} · Absents : ${next.absents}</p>
+      <table>
+        <tr><th>PERSONNAGE</th><th>RÔLE</th><th>CLASSE · SPÉ</th><th>STATUT</th></tr>
+        ${signups.map(s => `<tr>
+          <td>${esc(s.char_name || s.pseudo)}</td>
+          <td>${s.fonction ? icon(s.fonction) + ' ' + FN[s.fonction].label : '—'}</td>
+          <td>${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</td>
+          <td style="${s.status === 'inscrit' ? 'color:#c9a227' : 'color:#9aa0ab'}">${s.status === 'inscrit' ? 'Inscrit' : 'Peut-être'}</td>
+        </tr>`).join('') || '<tr><td colspan="4" class="muted">Personne n\'est encore inscrit.</td></tr>'}
+      </table>
+    </div>` : `<div class="card muted">Aucun raid planifié pour le moment.</div>`}
+    <h2 style="margin-top:24px">Les raids</h2>
+    <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+      ${S.raids.map(r => `<a class="card" href="#/raids"><div style="font-family:Georgia,serif;font-size:18px">${esc(r.name)}</div><div class="muted" style="margin-top:6px">${esc(r.size)} · ${esc(r.info)}</div></a>`).join('')}
+    </div>
+  </main>`;
+}
+
+// ---------- Raids ----------
+function viewRaids() {
+  app.innerHTML = header('raids') + `<main>
+    <div class="eyebrow">RAIDS WOW FOREVER</div>
+    <h1>Les 3 raids</h1>
+    <div class="grid" style="gap:16px">
+      ${S.raids.map(r => `<div class="card">
+        <div class="row" style="justify-content:space-between"><h2>${esc(r.name)}</h2><span class="muted">${esc(r.size)} · ${esc(r.info)}</span></div>
+        ${r.bosses.map(b => `<details style="border-top:1px solid #1d222c;padding:10px 0">
+          <summary style="cursor:pointer">${esc(b.name)} <span class="muted">· ${b.loot.length} objets</span></summary>
+          <table style="margin-top:8px">${b.loot.map(it => `<tr><td>${esc(it.nom)}</td><td class="muted">${esc(it.slot)}</td></tr>`).join('')}</table>
+        </details>`).join('')}
+      </div>`).join('')}
+    </div>
+  </main>`;
+}
+
+// ---------- Soft Reserve ----------
+async function viewSR(arg) {
+  if (arg && arg !== SR.raid) { SR.raid = arg; SR.boss = ''; }
+  if (!SR.raid) SR.raid = S.raids[0].id;
+  const raid = S.raids.find(r => r.id === SR.raid) || S.raids[0];
+  SR.raid = raid.id;
+  const dates = (await api('/api/raid-dates')).filter(d => d.raid_id === raid.id);
+  if (!dates.some(d => String(d.id) === String(SR.date))) SR.date = dates[0] ? dates[0].id : null;
+  const mine = await api('/api/sr');
+  const all = SR.date ? await api(`/api/raid-dates/${SR.date}/sr`) : [];
+  const here = mine.filter(x => String(x.raid_date_id) === String(SR.date));
+
+  const rows = [];
+  raid.bosses.forEach(b => {
+    if (SR.boss && SR.boss !== b.name) return;
+    b.loot.forEach(it => rows.push({ nom: it.nom, slot: it.slot, boss: b.name }));
+  });
+
+  const rowHtml = it => {
+    const res = all.filter(x => x.item === it.nom && x.boss === it.boss);
+    const mineRow = here.find(x => x.item === it.nom && x.boss === it.boss);
+    const full = here.length >= SR_LIMIT;
+    const btn = mineRow
+      ? `<button class="btn red" data-act="unsr" data-id="${mineRow.id}">Retirer</button>`
+      : `<button class="btn gold" data-act="reserve" data-boss="${esc(it.boss)}" data-item="${esc(it.nom)}" data-slot="${esc(it.slot)}" ${full ? 'disabled' : ''}>Réserver</button>`;
+    return `<tr>
+      <td>${esc(it.nom)}</td>
+      <td class="muted">${esc(it.slot)}</td>
+      <td class="muted">${esc(it.boss)}</td>
+      <td>${res.length ? res.map(x => esc(x.char_name || x.pseudo)).join(', ') : '<span class="muted">—</span>'}</td>
+      <td style="text-align:right">${SR.date ? btn : ''}</td>
+    </tr>`;
+  };
+
+  app.innerHTML = header('sr') + `<main>
+    <div class="eyebrow">SOFT RESERVE</div>
+    <h1>${esc(raid.name)}</h1>
+    <div class="row" style="margin-bottom:14px">
+      ${S.raids.map(r => `<a class="chip ${r.id === raid.id ? 'on' : ''}" href="#/sr/${r.id}">${esc(r.name)}</a>`).join('')}
+    </div>
+    ${dates.length ? `
+      <div class="row" style="margin-bottom:16px">
+        ${dates.map(d => `<button class="chip ${String(d.id) === String(SR.date) ? 'on' : ''}" data-act="setdate" data-id="${d.id}">${fmt(d.date)} · ${esc(d.heure || '')}</button>`).join('')}
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="row" style="justify-content:space-between">
+          <div><span class="eyebrow">MES SR</span> <strong>${here.length} / ${SR_LIMIT}</strong></div>
+          <div class="row">${here.map(x => `<span class="chip on">${esc(x.item)} <a data-act="unsr" data-id="${x.id}">✕</a></span>`).join('') || '<span class="muted">Aucun SR pour cette date</span>'}</div>
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <select id="bossSel" style="width:280px">
+          <option value="">Tous les boss</option>
+          ${raid.bosses.map(b => `<option value="${esc(b.name)}" ${SR.boss === b.name ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+        </select>
+        <span class="muted">${rows.length} objets</span>
+      </div>
+      <div class="card" style="padding:0">
+        <table>
+          <tr><th>OBJET</th><th>SLOT</th><th>BOSS</th><th>SOFT-RÉSERVÉ PAR</th><th></th></tr>
+          ${rows.map(rowHtml).join('')}
+        </table>
+      </div>`
+    : `<div class="card muted">Aucune date planifiée pour ce raid. L'officier doit en ajouter une dans l'admin.</div>`}
+    <p class="foot">${SR_LIMIT} SR maximum par personne, par raid et par date. Les SR sont liés à une seule date de raid.</p>
+  </main>`;
+}
+
+// ---------- Roster ----------
+async function viewRoster() {
+  const list = await api('/api/roster');
+  const block = (k, label, color) => {
+    const rows = list.filter(p => p.fonction === k);
+    return `<div class="card" style="padding:0;margin-bottom:14px">
+      <div style="padding:12px 22px;border-bottom:1px solid #262b36;display:flex;gap:10px;align-items:center">
+        ${k !== 'none' ? icon(k) : ''}<span style="font-size:12px;letter-spacing:2px;color:${color}">${label}</span>
+        <span class="muted" style="font-size:12px">${rows.length} membre(s)</span>
+      </div>
+      ${rows.map(p => `<div style="display:grid;grid-template-columns:2fr 2fr 1.6fr;gap:12px;padding:14px 22px;border-bottom:1px solid #1d222c">
+        <span>${esc(p.char_name || p.pseudo)}</span>
+        <span class="muted">${esc([p.classe, p.spec].filter(Boolean).join(' · ')) || '—'}</span>
+        ${p.is_pickup
+          ? `<span class="muted">Pick-up · supprimé le ${new Date(p.expires_at).toLocaleDateString('fr-FR')}</span>`
+          : `<span class="gold-t">Membre</span>`}
+      </div>`).join('') || '<div class="muted" style="padding:14px 22px">Aucun</div>'}
+    </div>`;
+  };
+  const none = list.filter(p => !p.fonction);
+  app.innerHTML = header('roster') + `<main>
+    <div class="eyebrow">MEMBRES DE LA GUILDE</div>
+    <h1>Roster</h1>
+    ${block('tank', 'TANK', '#6fa8ff')}
+    ${block('heal', 'HEAL', '#6fd38a')}
+    ${block('dps', 'DPS', '#d88080')}
+    ${none.length ? `<div class="card muted">${none.length} profil(s) sans rôle : à compléter dans Mon personnage.</div>` : ''}
+  </main>`;
+}
+
+// ---------- Calendrier ----------
+async function viewCalendar() {
+  const dates = await api('/api/raid-dates');
+  const absences = await Promise.all(dates.map(d => api(`/api/raid-dates/${d.id}/absences`)));
+  app.innerHTML = header('calendrier') + `<main>
+    <div class="eyebrow">CALENDRIER</div>
+    <h1>Raids et absences</h1>
+    ${dates.length ? dates.map((d, i) => `<div class="card" style="margin-bottom:14px">
+      <div class="row" style="justify-content:space-between">
+        <h2>${fmt(d.date)} · ${esc(d.raid_name)}</h2>
+        <span class="muted">${esc(d.heure || '')} · ${d.inscrits} inscrit(s)</span>
+      </div>
+      ${absences[i].length
+        ? absences[i].map(a => `<div style="color:#d88080;font-size:13px;margin:4px 0">${esc(a.char_name || a.pseudo)} · ${esc(a.reason)}</div>`).join('')
+        : '<div class="muted">Aucune absence signalée</div>'}
+    </div>`).join('') : '<div class="card muted">Aucun raid planifié.</div>'}
+    <p class="foot">Les absences restent visibles ici pour garder une trace.</p>
+  </main>`;
+}
+
+// ---------- Profil ----------
+async function viewProfile() {
+  S.profile = await api('/api/profile');
+  PROF = { ...S.profile };
+  paintProfile();
+}
+
+function paintProfile() {
+  const classes = Object.keys(S.classes);
+  const specs = PROF.classe ? (S.classes[PROF.classe] || []) : [];
+  app.innerHTML = header('profil') + `<main style="max-width:880px">
+    <div class="eyebrow">MON PROFIL</div>
+    <h1>Mon personnage</h1>
+    <div class="card grid" style="gap:22px">
+      <div>
+        <div class="eyebrow" style="margin-bottom:8px">NOM DU PERSONNAGE</div>
+        <input id="cn" value="${esc(PROF.char_name || '')}" placeholder="Ex : Gorvak">
+      </div>
+      <div>
+        <div class="eyebrow" style="margin-bottom:8px">RÔLE</div>
+        <div class="row">${Object.keys(FN).map(k => `<button class="btn" data-act="pfn" data-v="${k}" style="${PROF.fonction === k ? 'border-color:' + FN[k].color + ';color:' + FN[k].color : ''}">${icon(k)} ${FN[k].label}</button>`).join('')}</div>
+      </div>
+      <div>
+        <div class="eyebrow" style="margin-bottom:8px">CLASSE</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+          ${classes.map(c => `<button class="btn" data-act="pcls" data-v="${esc(c)}" style="justify-content:center;${PROF.classe === c ? 'border-color:#c9a227;color:#c9a227' : ''}">${esc(c)}</button>`).join('')}
+        </div>
+      </div>
+      ${PROF.classe ? `<div>
+        <div class="eyebrow" style="margin-bottom:8px">SPÉCIALISATION</div>
+        <div class="row">${specs.map(s => `<button class="btn" data-act="pspec" data-v="${esc(s)}" style="${PROF.spec === s ? 'border-color:#c9a227;color:#c9a227' : ''}">${esc(s)}</button>`).join('')}</div>
+      </div>` : ''}
+      <div class="row" style="justify-content:flex-end">
+        <button class="btn" data-act="pcancel">Annuler</button>
+        <button class="btn gold" data-act="psave">Enregistrer</button>
+      </div>
+    </div>
+  </main>`;
+}
+
+// ---------- Admin ----------
+async function viewAdmin() {
+  let ok = true;
+  try { await api('/api/admin/check'); } catch (e) { ok = false; }
+  if (!ok) {
+    app.innerHTML = header('admin') + `<main style="max-width:420px;margin-top:40px">
+      <div class="card grid" style="gap:14px">
+        <div class="eyebrow">ESPACE OFFICIER</div>
+        <h2>Accès officier</h2>
+        <input id="apw" type="password" placeholder="Mot de passe officier">
+        <button class="btn gold" data-act="alogin" style="justify-content:center">Accéder à l'admin</button>
+      </div>
+    </main>`;
+    return;
+  }
+  const tabs = `<div class="row" style="margin:12px 0 18px">
+    <button class="chip ${ADMIN_TAB === 'raids' ? 'on' : ''}" data-act="atab" data-v="raids">Raids & absences</button>
+    <button class="chip ${ADMIN_TAB === 'recap' ? 'on' : ''}" data-act="atab" data-v="recap">Recap SR</button>
+  </div>`;
+  const top = `<div class="row" style="justify-content:space-between"><div class="eyebrow">ESPACE OFFICIER</div><button class="btn" data-act="alogout">Quitter l'admin</button></div>`;
+
+  if (ADMIN_TAB === 'recap') return adminRecap(top, tabs);
+
+  const dates = await api('/api/raid-dates');
+  const abs = await api('/api/admin/absences');
+  app.innerHTML = header('admin') + `<main>
+    ${top}${tabs}
+    <div class="grid" style="grid-template-columns:300px 1fr 320px;align-items:start">
+      <div class="card grid" style="gap:12px">
+        <h2>Ajouter un raid</h2>
+        <select id="ar">${S.raids.map(r => `<option value="${r.id}">${esc(r.name)} (${esc(r.size)})</option>`).join('')}</select>
+        <input id="ad" type="date">
+        <input id="ah" placeholder="Heure (ex : 20h30)">
+        <input id="an" placeholder="Note (optionnel)">
+        <button class="btn gold" data-act="addraid" style="justify-content:center">Publier sur l'accueil</button>
+      </div>
+      <div class="card" style="padding:0">
+        <div style="padding:16px 22px"><h2 style="margin:0">Raids planifiés</h2></div>
+        <table>
+          ${dates.map(d => `<tr>
+            <td>${fmt(d.date)}</td><td>${esc(d.raid_name)}</td><td class="muted">${esc(d.heure || '')}</td>
+            <td class="muted">${d.inscrits} inscrit(s) · ${d.absents} absent(s)</td>
+            <td><button class="btn red" data-act="delraid" data-id="${d.id}">Supprimer</button></td>
+          </tr>`).join('') || '<tr><td class="muted">Aucun raid planifié.</td></tr>'}
+        </table>
+      </div>
+      <div class="card">
+        <h2>Absences signalées</h2>
+        ${abs.map(a => `<div style="padding:10px 0;border-bottom:1px solid #1d222c">
+          <div>${esc(a.char_name || a.pseudo)}</div>
+          <div class="muted" style="font-size:12px">${esc(a.reason)} · ${fmt(a.date)} · ${esc(a.raid_name)}</div>
+        </div>`).join('') || '<div class="muted">Aucune absence.</div>'}
+      </div>
+    </div>
+    <p class="foot">Les absences sont visibles uniquement ici et dans le calendrier.</p>
+  </main>`;
+}
+
+async function adminRecap(top, tabs) {
+  const rows = await api('/api/admin/recap');
+  const items = {};
+  rows.forEach(r => {
+    const k = `${r.raid_date_id}|${r.boss}|${r.item}`;
+    if (!items[k]) items[k] = { ...r, names: [] };
+    items[k].names.push(r.char_name || r.pseudo);
+  });
+  app.innerHTML = header('admin') + `<main>
+    ${top}${tabs}
+    <h1>Recap SR</h1>
+    <div class="card" style="padding:0;margin-bottom:16px">
+      <div style="padding:14px 22px;border-bottom:1px solid #262b36" class="eyebrow">PAR JOUEUR</div>
+      <table>
+        <tr><th>DATE</th><th>RAID</th><th>JOUEUR</th><th>OBJET</th><th>BOSS</th></tr>
+        ${rows.map(r => `<tr><td>${fmt(r.date)} · ${esc(r.heure || '')}</td><td>${esc(r.raid_name)}</td><td>${esc(r.char_name || r.pseudo)}</td><td>${esc(r.item)}</td><td class="muted">${esc(r.boss)}</td></tr>`).join('') || '<tr><td class="muted">Aucun SR pour le moment.</td></tr>'}
+      </table>
+    </div>
+    <div class="card" style="padding:0">
+      <div style="padding:14px 22px;border-bottom:1px solid #262b36" class="eyebrow">PAR OBJET</div>
+      <table>
+        <tr><th>DATE</th><th>RAID</th><th>OBJET</th><th>BOSS</th><th>SR</th><th>JOUEURS</th></tr>
+        ${Object.values(items).map(i => `<tr><td>${fmt(i.date)}</td><td>${esc(i.raid_name)}</td><td>${esc(i.item)}</td><td class="muted">${esc(i.boss)}</td><td class="gold-t">${i.names.length}</td><td>${esc(i.names.join(', '))}</td></tr>`).join('')}
+      </table>
+    </div>
+    <p class="foot">Les SR sont valables pour une seule date de raid.</p>
+  </main>`;
+}
+
+// ---------- Actions ----------
+const ACT = {
+  logout: async () => {
+    await api('/api/logout', 'POST');
+    S.me = null; S.profile = null; S.raids = null;
+    location.hash = '#/connexion';
+  },
+  lmode: el => { LOGIN_MODE = el.dataset.v; viewLogin(); },
+  lsubmit: async () => {
+    const pseudo = $('#lp').value.trim();
+    const password = $('#lw').value;
+    const reg = LOGIN_MODE === 'register';
+    try {
+      S.me = reg
+        ? await api('/api/register', 'POST', { pseudo, password, pickup: $('#lpick').checked })
+        : await api('/api/login', 'POST', { pseudo, password });
+      S.profile = await api('/api/profile');
+      location.hash = '#/accueil';
+    } catch (e) { $('#lmsg').textContent = e.message; }
+  },
+  sign: async el => {
+    await api(`/api/raid-dates/${el.dataset.id}/signup`, 'POST', { status: el.dataset.s });
+    render();
+  },
+  absence: async el => {
+    const reason = prompt('Raison de l\'absence (optionnel) :');
+    if (reason === null) return;
+    await api(`/api/raid-dates/${el.dataset.id}/absence`, 'POST', { reason });
+    render();
+  },
+  setdate: el => { SR.date = el.dataset.id; render(); },
+  reserve: async el => {
+    await api('/api/sr', 'POST', { raid_date_id: SR.date, raid_id: SR.raid, boss: el.dataset.boss, item: el.dataset.item, slot: el.dataset.slot });
+    render();
+  },
+  unsr: async el => {
+    await api(`/api/sr/${el.dataset.id}`, 'DELETE');
+    render();
+  },
+  pfn: el => { PROF.fonction = el.dataset.v; paintProfile(); },
+  pcls: el => { PROF.classe = el.dataset.v; PROF.spec = ''; paintProfile(); },
+  pspec: el => { PROF.spec = el.dataset.v; paintProfile(); },
+  pcancel: () => viewProfile(),
+  psave: async () => {
+    PROF.char_name = $('#cn').value.trim();
+    await api('/api/profile', 'PUT', PROF);
+    S.profile = { ...PROF };
+    alert('Profil enregistré.');
+    render();
+  },
+  alogin: async () => {
+    await api('/api/admin/login', 'POST', { password: $('#apw').value });
+    render();
+  },
+  alogout: async () => {
+    await api('/api/admin/logout', 'POST');
+    location.hash = '#/accueil';
+  },
+  atab: el => { ADMIN_TAB = el.dataset.v; render(); },
+  addraid: async () => {
+    await api('/api/admin/raid-dates', 'POST', { raid_id: $('#ar').value, date: $('#ad').value, heure: $('#ah').value, note: $('#an').value });
+    render();
+  },
+  delraid: async el => {
+    if (!confirm('Supprimer ce raid ?')) return;
+    await api(`/api/admin/raid-dates/${el.dataset.id}`, 'DELETE');
+    render();
+  }
+};
+
+async function onClick(e) {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  try { await ACT[el.dataset.act](el); } catch (err) { alert(err.message); }
+}
+
+function onChange(e) {
+  if (e.target.id === 'bossSel') { SR.boss = e.target.value; render(); }
+}
+
+async function boot() {
+  S.classes = await api('/api/classes');
+  try {
+    S.me = await api('/api/me');
+    S.profile = await api('/api/profile');
+  } catch (e) { S.me = null; }
+  app.addEventListener('click', onClick);
+  app.addEventListener('change', onChange);
+  window.addEventListener('hashchange', render);
+  render();
+}
+boot();
+</script>
 </body>
 </html>
