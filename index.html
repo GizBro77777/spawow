@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>S.P.A - WoW Forever</title>
+<script>var whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: false };</script>
+<script src="https://wow.zamimg.com/js/tooltips.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0d0f14;color:#f2efe6;font-family:Inter,system-ui,sans-serif;font-size:14px}
@@ -57,6 +59,17 @@ const FN = {
   heal: { label: 'Heal', color: '#6fd38a', svg: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>' },
   dps:  { label: 'DPS',  color: '#d88080', svg: '<circle cx="12" cy="12" r="10"/>' }
 };
+// Identifiants Wowhead connus (nom de l'objet -> numéro). Les autres objets ouvrent la recherche Wowhead.
+const WH_IDS = {
+  'Key to the Kingdom': 228166,
+};
+const wowheadLink = nom => {
+  const id = WH_IDS[nom];
+  if (id) {
+    return `<a href="https://www.wowhead.com/forever/item=${id}" target="_blank" rel="noopener" data-wowhead="item=${id}" class="gold-t">${esc(nom)}</a>`;
+  }
+  return `<a href="https://www.wowhead.com/forever/search?q=${encodeURIComponent(nom)}" target="_blank" rel="noopener" class="gold-t">${esc(nom)}</a>`;
+};
 const icon = k => FN[k] ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="${FN[k].color}" style="vertical-align:-2px">${FN[k].svg}</svg>` : '';
 
 async function api(url, method = 'GET', body) {
@@ -73,10 +86,9 @@ function header(active) {
   const link = (k, label, href) => `<a href="#/${href}" style="${active === k ? 'color:#f2efe6' : ''}">${label}</a>`;
   return `<header class="hdr">
     <a href="#/accueil" class="brand"><img src="/logo.png" alt="">S.P.A</a>
-    <nav class="nav">${link('accueil', 'Accueil', 'accueil')}${link('raids', 'Raids', 'raids')}${link('sr', 'Soft Reserve', 'sr')}${link('roster', 'Roster', 'roster')}${link('calendrier', 'Calendrier', 'calendrier')}</nav>
+    <nav class="nav">${link('accueil', 'Accueil', 'accueil')}${link('raids', 'Raids', 'raids')}${link('sr', 'Soft Reserve', 'sr')}${link('roster', 'Roster', 'roster')}${link('calendrier', 'Calendrier', 'calendrier')}<a href="#/admin" style="color:#c9a227;${active === 'admin' ? 'font-weight:600' : ''}">Admin</a></nav>
     <div class="right">
       <div class="av"></div>
-      <a href="#/admin" class="pill" style="${active === 'admin' ? 'background:rgba(201,162,39,.12)' : ''}">Admin</a>
       <a href="#/profil">${esc(name)}</a>
       <a data-act="logout" class="muted" style="font-size:12px">Quitter</a>
     </div>
@@ -93,6 +105,8 @@ async function render() {
     const views = { connexion: viewLogin, accueil: viewHome, raids: viewRaids, sr: viewSR, roster: viewRoster,
                     calendrier: viewCalendar, profil: viewProfile, admin: viewAdmin };
     await (views[page] || viewHome)(arg);
+    // Relance les infobulles Wowhead sur les liens insérés dynamiquement
+    if (window.$WowheadPower && $WowheadPower.refreshLinks) $WowheadPower.refreshLinks();
   } catch (e) {
     app.innerHTML = `<main><p class="err">${esc(e.message)}</p></main>`;
   }
@@ -168,7 +182,7 @@ function viewRaids() {
         <div class="row" style="justify-content:space-between"><h2>${esc(r.name)}</h2><span class="muted">${esc(r.size)} · ${esc(r.info)}</span></div>
         ${r.bosses.map(b => `<details style="border-top:1px solid #1d222c;padding:10px 0">
           <summary style="cursor:pointer">${esc(b.name)} <span class="muted">· ${b.loot.length} objets</span></summary>
-          <table style="margin-top:8px">${b.loot.map(it => `<tr><td>${esc(it.nom)}</td><td class="muted">${esc(it.slot)}</td></tr>`).join('')}</table>
+          <table style="margin-top:8px">${b.loot.map(it => `<tr><td>${wowheadLink(it.nom)}</td><td class="muted">${esc(it.slot)}</td></tr>`).join('')}</table>
         </details>`).join('')}
       </div>`).join('')}
     </div>
@@ -201,7 +215,7 @@ async function viewSR(arg) {
       ? `<button class="btn red" data-act="unsr" data-id="${mineRow.id}">Retirer</button>`
       : `<button class="btn gold" data-act="reserve" data-boss="${esc(it.boss)}" data-item="${esc(it.nom)}" data-slot="${esc(it.slot)}" ${full ? 'disabled' : ''}>Réserver</button>`;
     return `<tr>
-      <td>${esc(it.nom)}</td>
+      <td>${wowheadLink(it.nom)}</td>
       <td class="muted">${esc(it.slot)}</td>
       <td class="muted">${esc(it.boss)}</td>
       <td>${res.length ? res.map(x => esc(x.char_name || x.pseudo)).join(', ') : '<span class="muted">—</span>'}</td>
