@@ -26,7 +26,10 @@ app.use(session({
     maxAge: 30 * 24 * 60 * 60 * 1000,
   },
 }));
-app.use(express.static(path.join(__dirname, 'public')));
+// Page d'accueil : index.html est à la racine du dépôt
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
 
 // ---------- Santé ----------
 app.get('/api/health', (req, res) => {
