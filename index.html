@@ -57,7 +57,7 @@ const fmt = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { weekday
 const FN = {
   tank: { label: 'Tank', color: '#6fa8ff', svg: '<path d="M12 2 20 5v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/>' },
   heal: { label: 'Heal', color: '#6fd38a', svg: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>' },
-  dps:  { label: 'DPS',  color: '#d88080', svg: '<circle cx="12" cy="12" r="10"/>' }
+  dps:  { label: 'DPS',  color: '#d88080', svg: '<path d="M4 4 20 20M20 4 4 20M3 15l6 6M15 3l6 6" stroke="#d88080" stroke-width="2.4" stroke-linecap="round" fill="none"/>' }
 };
 // Identifiants Wowhead connus (nom de l'objet -> numéro). Les autres objets ouvrent la recherche Wowhead.
 const WH_IDS = {
@@ -151,46 +151,60 @@ function viewLogin() {
 
 // ---------- Accueil ----------
 // Inscrits groupés par rôle : Tank, Heal, DPS, puis sans rôle
-function groupRows(list) {
-  const order = { tank: 0, heal: 1, dps: 2 };
-  const sorted = [...list].sort((a, b) => (order[a.fonction] ?? 3) - (order[b.fonction] ?? 3));
-  let last = null;
-  const html = sorted.map(s => {
-    const g = FN[s.fonction] ? s.fonction : 'none';
-    const head = g !== last
-      ? `<tr><td colspan="4" style="padding-top:18px;font-size:11px;letter-spacing:2px;color:${g === 'none' ? '#7b8190' : FN[g].color}">${g === 'none' ? 'SANS RÔLE' : FN[g].label.toUpperCase()}</td></tr>`
-      : '';
-    last = g;
-    return head + `<tr>
-      <td>${icon(s.fonction)} ${esc(s.char_name || s.pseudo)}</td>
-      <td>${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</td>
-      <td>${s.sr_items ? `<span class="gold-t">${esc(s.sr_items)}</span>` : '<span class="muted">—</span>'}</td>
-      <td style="${s.status === 'inscrit' ? 'color:#c9a227' : 'color:#9aa0ab'}">${s.status === 'inscrit' ? 'Inscrit' : 'Peut-être'}</td>
-    </tr>`;
-  }).join('');
-  return html || '<tr><td colspan="4" class="muted">Personne n\'est encore inscrit.</td></tr>';
+// Trois colonnes Tank / Heal / DPS ; la croix ne s'affiche que sur ta propre ligne
+function groupCols(list, dateId) {
+  const cols = [['tank', 'Tank', '#6fa8ff'], ['heal', 'Heal', '#6fd38a'], ['dps', 'DPS', '#d88080']];
+  const row = s => `<div style="padding:10px 0;border-bottom:1px solid #1d222c;display:flex;gap:10px;align-items:flex-start">
+    ${s.user_id === S.me.id ? `<button data-act="unsign" data-id="${dateId}" aria-label="Retirer mon inscription" title="Retirer mon inscription" style="width:20px;height:20px;border-radius:50%;border:1px solid #d88080;background:none;color:#d88080;cursor:pointer;font-size:13px;line-height:1;padding:0;flex-shrink:0">×</button>` : ''}
+    <div>
+      <div>${esc(s.char_name || s.pseudo)}</div>
+      <div class="muted" style="font-size:12px">${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</div>
+      ${s.sr_items ? `<div class="gold-t" style="font-size:12px;margin-top:4px">${esc(s.sr_items)}</div>` : `<div class="muted" style="font-size:12px;margin-top:4px">Aucun SR</div>`}
+      ${s.status === 'inscrit' ? '' : '<div class="muted" style="font-size:12px">Peut-être</div>'}
+    </div>
+  </div>`;
+  const box = ([k, label, color]) => {
+    const rows = list.filter(s => s.fonction === k);
+    return `<div style="background:#141820;border-radius:10px;padding:12px">
+      <div style="font-size:11px;letter-spacing:2px;color:${color};padding-bottom:8px;border-bottom:1px solid #1d222c">${label.toUpperCase()} · ${rows.length}</div>
+      ${rows.map(row).join('') || '<div class="muted" style="font-size:12px;padding:10px 0">Aucun inscrit</div>'}
+    </div>`;
+  };
+  const sansRole = list.filter(s => !FN[s.fonction]);
+  return `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${cols.map(box).join('')}</div>`
+    + (sansRole.length ? `<p class="muted" style="font-size:12px;margin:12px 0 0">Sans rôle : ${sansRole.map(s => esc(s.char_name || s.pseudo)).join(', ')}</p>` : '');
 }
+
+const RAID_IMG = { bd: '/barrow-deeps.jpg', ony: '/onyxia.webp', hy: '/hyjal-summit.jpg' };
 
 async function viewHome() {
   const dates = await api('/api/raid-dates');
   const lists = await Promise.all(dates.map(d => api(`/api/raid-dates/${d.id}/signups`)));
   const member = S.me.role === 'member';
-  const card = (d, signups, i) => `<div class="card" style="margin:10px 0 18px">
-      <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
-      <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
-      <div class="muted" style="margin-bottom:16px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
-      <div class="row">
-        <button class="btn gold" data-act="sign" data-id="${d.id}" data-s="inscrit">Je m'inscris</button>
-        <button class="btn" data-act="sign" data-id="${d.id}" data-s="peut-etre">Peut-être</button>
-        <a class="btn" href="#/sr/${esc(d.raid_id)}">Réserver un SR</a>
-        ${member ? `<button class="btn red" data-act="absence" data-id="${d.id}">Signaler une absence</button>` : ''}
+  const card = (d, signups, i) => {
+    const srCount = signups.reduce((n, s) => n + (s.sr_items ? s.sr_items.split(', ').length : 0), 0);
+    return `<div class="card" style="margin:10px 0 18px;padding:0;overflow:hidden">
+      <div style="padding:26px 24px 22px;min-height:230px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.35),rgba(11,13,18,.85) 70%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center/cover no-repeat">
+        <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
+        <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
+        <div class="muted" style="margin-bottom:14px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
+        <div class="row">
+          <button class="btn gold" data-act="sign" data-id="${d.id}" data-s="inscrit">Je m'inscris</button>
+          <button class="btn" data-act="sign" data-id="${d.id}" data-s="peut-etre">Peut-être</button>
+          <a class="btn" href="#/sr/${esc(d.raid_id)}">Réserver un SR</a>
+          ${member ? `<button class="btn red" data-act="absence" data-id="${d.id}">Signaler une absence</button>` : ''}
+        </div>
       </div>
-      <p class="muted" style="margin:14px 0">Inscrits : ${d.inscrits} · Absents : ${d.absents}</p>
-      <table>
-        <tr><th>PERSONNAGE</th><th>CLASSE · SPÉ</th><th>SR</th><th>STATUT</th></tr>
-        ${groupRows(signups)}
-      </table>
+      <div style="padding:18px 24px 22px">
+        <div class="row" style="gap:10px;margin-bottom:16px">
+          <div style="background:#141820;border-radius:8px;padding:10px 16px;min-width:90px"><div class="muted" style="font-size:11px">Inscrits</div><div style="font-size:20px">${signups.length}</div></div>
+          <div style="background:#141820;border-radius:8px;padding:10px 16px;min-width:90px"><div class="muted" style="font-size:11px">Absents</div><div style="font-size:20px">${d.absents}</div></div>
+          <div style="background:#141820;border-radius:8px;padding:10px 16px;min-width:90px"><div class="muted" style="font-size:11px">SR réservés</div><div style="font-size:20px;color:#c9a227">${srCount}</div></div>
+        </div>
+        ${groupCols(signups, d.id)}
+      </div>
     </div>`;
+  };
   app.innerHTML = header('accueil') + `<main>
     ${dates.length ? dates.map((d, i) => card(d, lists[i], i)).join('') : `<div class="card muted">Aucun raid planifié pour le moment.</div>`}
     <h2 style="margin-top:24px">Les raids</h2>
@@ -490,6 +504,10 @@ const ACT = {
     const reason = prompt('Raison de l\'absence (optionnel) :');
     if (reason === null) return;
     await api(`/api/raid-dates/${el.dataset.id}/absence`, 'POST', { reason });
+    render();
+  },
+  unsign: async el => {
+    await api(`/api/raid-dates/${el.dataset.id}/signup`, 'DELETE');
     render();
   },
   setdate: el => { SR.date = el.dataset.id; render(); },

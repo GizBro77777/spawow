@@ -16,15 +16,15 @@ const PSEUDO_RE = /^[A-Za-z0-9_ -]{3,20}$/;
 const RAID_IDS = Object.keys(RAW);
 const FONCTIONS = ['tank', 'heal', 'dps'];
 const CLASSES = {
-  'Guerrier': ['Armes', 'Fureur', 'Protection'],
-  'Paladin': ['Sacré', 'Protection', 'Châtiment'],
-  'Chasseur': ['Maîtrise des bêtes', 'Précision', 'Survie'],
-  'Voleur': ['Assassinat', 'Combat', 'Finesse'],
-  'Prêtre': ['Discipline', 'Sacré', 'Ombre'],
-  'Chaman': ['Élémentaire', 'Amélioration', 'Restauration'],
-  'Mage': ['Arcanes', 'Feu', 'Givre'],
-  'Démoniste': ['Affliction', 'Démonologie', 'Destruction'],
-  'Druide': ['Équilibre', 'Farouche', 'Gardien', 'Restauration'],
+  'Guerrier': ['Arms', 'Fury', 'Protection'],
+  'Paladin': ['Holy', 'Protection', 'Retribution'],
+  'Chasseur': ['Beast Mastery', 'Marksmanship', 'Survival'],
+  'Voleur': ['Assassination', 'Combat', 'Subtlety'],
+  'Prêtre': ['Discipline', 'Holy', 'Shadow'],
+  'Chaman': ['Elemental', 'Enhancement', 'Restoration'],
+  'Mage': ['Arcane', 'Fire', 'Frost'],
+  'Démoniste': ['Affliction', 'Demonology', 'Destruction'],
+  'Druide': ['Balance', 'Feral', 'Guardian', 'Restoration'],
 };
 
 // "Nom (Slot); Autre (Slot)" -> [{ nom, slot }]
@@ -74,6 +74,9 @@ app.use(session({
 // ---------- Fichiers ----------
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/logo.png', (req, res) => res.sendFile(path.join(__dirname, 'logo.png')));
+app.get('/barrow-deeps.jpg', (req, res) => res.sendFile(path.join(__dirname, 'barrow-deeps.jpg')));
+app.get('/onyxia.webp', (req, res) => res.sendFile(path.join(__dirname, 'onyxia.webp')));
+app.get('/hyjal-summit.jpg', (req, res) => res.sendFile(path.join(__dirname, 'hyjal-summit.jpg')));
 app.get('/api/health', (req, res) => res.json({ ok: true, name: 'S.P.A' }));
 
 // ---------- Comptes ----------
@@ -177,7 +180,7 @@ app.get('/api/raid-dates', requireUser, wrap(async (req, res) => {
 
 app.get('/api/raid-dates/:id/signups', requireUser, wrap(async (req, res) => {
   const { rows } = await pool.query(`
-    SELECT u.pseudo, u.char_name, u.fonction, u.classe, u.spec, u.is_pickup, s.status,
+    SELECT u.id AS user_id, u.pseudo, u.char_name, u.fonction, u.classe, u.spec, u.is_pickup, s.status,
       (SELECT string_agg(sr.item, ', ' ORDER BY sr.created_at) FROM sr
         WHERE sr.user_id = s.user_id AND sr.raid_date_id = s.raid_date_id) AS sr_items
     FROM signups s JOIN users u ON u.id = s.user_id
@@ -191,6 +194,11 @@ app.post('/api/raid-dates/:id/signup', requireUser, wrap(async (req, res) => {
     INSERT INTO signups (user_id, raid_date_id, status) VALUES ($1, $2, $3)
     ON CONFLICT (user_id, raid_date_id) DO UPDATE SET status = EXCLUDED.status`,
     [req.session.user.id, req.params.id, status]);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/raid-dates/:id/signup', requireUser, wrap(async (req, res) => {
+  await pool.query('DELETE FROM signups WHERE user_id = $1 AND raid_date_id = $2', [req.session.user.id, req.params.id]);
   res.json({ ok: true });
 }));
 
