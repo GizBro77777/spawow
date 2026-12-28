@@ -62,6 +62,18 @@ const FN = {
 // Identifiants Wowhead connus (nom de l'objet -> numéro). Les autres objets ouvrent la recherche Wowhead.
 const WH_IDS = {
   'Key to the Kingdom': 228166,
+  'Eskhandar\'s Collar': 18205,
+  'Regent\'s Veil': 278550,
+  'Sapphiron Drape': 17078,
+  'Black Court Bindings': 279047,
+  'Bracers of Royal Authority': 278549,
+  'Grips of Influence': 278552,
+  'Sash of the Broodmother': 278548,
+  'Prestor\'s Stride': 278553,
+  'Ring of Binding': 18813,
+  'Deathbringer': 17068,
+  'Vis\'kag the Bloodletter': 17075,
+  'Dragonslayer\'s Javelin': 228165,
 };
 const wowheadLink = nom => {
   const id = WH_IDS[nom];
@@ -138,33 +150,49 @@ function viewLogin() {
 }
 
 // ---------- Accueil ----------
+// Inscrits groupés par rôle : Tank, Heal, DPS, puis sans rôle
+function groupRows(list) {
+  const order = { tank: 0, heal: 1, dps: 2 };
+  const sorted = [...list].sort((a, b) => (order[a.fonction] ?? 3) - (order[b.fonction] ?? 3));
+  let last = null;
+  const html = sorted.map(s => {
+    const g = FN[s.fonction] ? s.fonction : 'none';
+    const head = g !== last
+      ? `<tr><td colspan="4" style="padding-top:18px;font-size:11px;letter-spacing:2px;color:${g === 'none' ? '#7b8190' : FN[g].color}">${g === 'none' ? 'SANS RÔLE' : FN[g].label.toUpperCase()}</td></tr>`
+      : '';
+    last = g;
+    return head + `<tr>
+      <td>${icon(s.fonction)} ${esc(s.char_name || s.pseudo)}</td>
+      <td>${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</td>
+      <td>${s.sr_items ? `<span class="gold-t">${esc(s.sr_items)}</span>` : '<span class="muted">—</span>'}</td>
+      <td style="${s.status === 'inscrit' ? 'color:#c9a227' : 'color:#9aa0ab'}">${s.status === 'inscrit' ? 'Inscrit' : 'Peut-être'}</td>
+    </tr>`;
+  }).join('');
+  return html || '<tr><td colspan="4" class="muted">Personne n\'est encore inscrit.</td></tr>';
+}
+
 async function viewHome() {
   const dates = await api('/api/raid-dates');
-  const next = dates[0];
-  const signups = next ? await api(`/api/raid-dates/${next.id}/signups`) : [];
+  const lists = await Promise.all(dates.map(d => api(`/api/raid-dates/${d.id}/signups`)));
   const member = S.me.role === 'member';
-  app.innerHTML = header('accueil') + `<main>
-    <div class="eyebrow">PROCHAIN RAID</div>
-    ${next ? `<div class="card" style="margin:10px 0 18px">
-      <h1 style="margin:0 0 4px">${esc(next.raid_name)}</h1>
-      <div class="muted" style="margin-bottom:16px">${fmt(next.date)} · ${esc(next.heure || '')}${next.note ? ' · ' + esc(next.note) : ''}</div>
+  const card = (d, signups, i) => `<div class="card" style="margin:10px 0 18px">
+      <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
+      <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
+      <div class="muted" style="margin-bottom:16px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
       <div class="row">
-        <button class="btn gold" data-act="sign" data-id="${next.id}" data-s="inscrit">Je m'inscris</button>
-        <button class="btn" data-act="sign" data-id="${next.id}" data-s="peut-etre">Peut-être</button>
-        <a class="btn" href="#/sr/${esc(next.raid_id)}">Réserver un SR</a>
-        ${member ? `<button class="btn red" data-act="absence" data-id="${next.id}">Signaler une absence</button>` : ''}
+        <button class="btn gold" data-act="sign" data-id="${d.id}" data-s="inscrit">Je m'inscris</button>
+        <button class="btn" data-act="sign" data-id="${d.id}" data-s="peut-etre">Peut-être</button>
+        <a class="btn" href="#/sr/${esc(d.raid_id)}">Réserver un SR</a>
+        ${member ? `<button class="btn red" data-act="absence" data-id="${d.id}">Signaler une absence</button>` : ''}
       </div>
-      <p class="muted" style="margin:14px 0">Inscrits : ${next.inscrits} · Absents : ${next.absents}</p>
+      <p class="muted" style="margin:14px 0">Inscrits : ${d.inscrits} · Absents : ${d.absents}</p>
       <table>
-        <tr><th>PERSONNAGE</th><th>RÔLE</th><th>CLASSE · SPÉ</th><th>STATUT</th></tr>
-        ${signups.map(s => `<tr>
-          <td>${esc(s.char_name || s.pseudo)}</td>
-          <td>${s.fonction ? icon(s.fonction) + ' ' + FN[s.fonction].label : '—'}</td>
-          <td>${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</td>
-          <td style="${s.status === 'inscrit' ? 'color:#c9a227' : 'color:#9aa0ab'}">${s.status === 'inscrit' ? 'Inscrit' : 'Peut-être'}</td>
-        </tr>`).join('') || '<tr><td colspan="4" class="muted">Personne n\'est encore inscrit.</td></tr>'}
+        <tr><th>PERSONNAGE</th><th>CLASSE · SPÉ</th><th>SR</th><th>STATUT</th></tr>
+        ${groupRows(signups)}
       </table>
-    </div>` : `<div class="card muted">Aucun raid planifié pour le moment.</div>`}
+    </div>`;
+  app.innerHTML = header('accueil') + `<main>
+    ${dates.length ? dates.map((d, i) => card(d, lists[i], i)).join('') : `<div class="card muted">Aucun raid planifié pour le moment.</div>`}
     <h2 style="margin-top:24px">Les raids</h2>
     <div class="grid" style="grid-template-columns:repeat(3,1fr)">
       ${S.raids.map(r => `<a class="card" href="#/raids"><div style="font-family:Georgia,serif;font-size:18px">${esc(r.name)}</div><div class="muted" style="margin-top:6px">${esc(r.size)} · ${esc(r.info)}</div></a>`).join('')}
