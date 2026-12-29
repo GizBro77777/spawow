@@ -76,9 +76,10 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/logo.png', (req, res) => res.sendFile(path.join(__dirname, 'logo.png')));
 app.get('/barrow-deeps.jpg', (req, res) => res.sendFile(path.join(__dirname, 'barrow-deeps.jpg')));
 app.get('/dps.jpg', (req, res) => res.sendFile(path.join(__dirname, 'dps.jpg')));
+app.get('/pp.jpg', (req, res) => res.sendFile(path.join(__dirname, 'pp.jpg'), err => { if (err) res.status(404).end(); }));
 app.get('/tank.jpg', (req, res) => res.sendFile(path.join(__dirname, 'tank.jpg')));
 app.get('/heal.jpg', (req, res) => res.sendFile(path.join(__dirname, 'heal.jpg')));
-app.get('/onyxia.webp', (req, res) => res.sendFile(path.join(__dirname, 'onyxia.webp')));
+app.get('/onyxia.jpg', (req, res) => res.sendFile(path.join(__dirname, 'onyxia.jpg')));
 app.get('/hyjal-summit.jpg', (req, res) => res.sendFile(path.join(__dirname, 'hyjal-summit.jpg')));
 app.get('/api/health', (req, res) => res.json({ ok: true, name: 'S.P.A' }));
 
@@ -332,6 +333,11 @@ app.get('/api/admin/recap', requireOfficer, wrap(async (req, res) => {
 // ---------- Démarrage ----------
 async function start() {
   await init();
+  // Anciennes spés en français -> noms anglais
+  const SPEC_FR_EN = { 'Armes':'Arms','Fureur':'Fury','Sacré':'Holy','Châtiment':'Retribution','Maîtrise des bêtes':'Beast Mastery','Précision':'Marksmanship','Survie':'Survival','Assassinat':'Assassination','Finesse':'Subtlety','Ombre':'Shadow','Élémentaire':'Elemental','Amélioration':'Enhancement','Restauration':'Restoration','Arcanes':'Arcane','Feu':'Fire','Givre':'Frost','Démonologie':'Demonology','Équilibre':'Balance','Farouche':'Feral','Gardien':'Guardian' };
+  for (const [fr, en] of Object.entries(SPEC_FR_EN)) {
+    await pool.query('UPDATE users SET spec = $2 WHERE spec = $1', [fr, en]);
+  }
   const removed = await purgeExpiredPickups();
   if (removed) console.log(`${removed} profil(s) Pick-up supprimé(s).`);
   setInterval(() => {

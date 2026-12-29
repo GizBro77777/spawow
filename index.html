@@ -102,7 +102,7 @@ function header(active) {
     <a href="#/accueil" class="brand"><img src="/logo.png" alt="">S.P.A</a>
     <nav class="nav">${link('accueil', 'Accueil', 'accueil')}${link('raids', 'Raids', 'raids')}${link('sr', 'Soft Reserve', 'sr')}${link('roster', 'Roster', 'roster')}${link('calendrier', 'Calendrier', 'calendrier')}<a href="#/admin" style="color:#c9a227;${active === 'admin' ? 'font-weight:600' : ''}">Admin</a></nav>
     <div class="right">
-      <div class="av"></div>
+      <img class="av" src="/pp.jpg" alt="" onerror="this.style.display='none'" style="width:32px;height:32px;border-radius:50%;object-fit:cover">
       <a href="#/profil">${esc(name)}</a>
       <a data-act="logout" class="muted" style="font-size:12px">Quitter</a>
     </div>
@@ -176,7 +176,7 @@ function groupCols(list, dateId) {
     + (sansRole.length ? `<p class="muted" style="font-size:12px;margin:12px 0 0">Sans rôle : ${sansRole.map(s => esc(s.char_name || s.pseudo)).join(', ')}</p>` : '');
 }
 
-const RAID_IMG = { bd: '/barrow-deeps.jpg', ony: '/onyxia.webp', hy: '/hyjal-summit.jpg' };
+const RAID_IMG = { bd: '/barrow-deeps.jpg', ony: '/onyxia.jpg', hy: '/hyjal-summit.jpg' };
 
 async function viewHome() {
   const dates = await api('/api/raid-dates');
