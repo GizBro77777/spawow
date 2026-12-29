@@ -431,7 +431,7 @@ async function viewAdmin() {
           ${dates.map(d => `<tr>
             <td>${fmt(d.date)}</td><td>${esc(d.raid_name)}</td><td class="muted">${esc(d.heure || '')}</td>
             <td class="muted">${d.inscrits} inscrit(s) · ${d.absents} absent(s)</td>
-            <td><button class="btn red" data-act="delraid" data-id="${d.id}">Supprimer</button></td>
+            <td><button class="btn red" data-act="resetsign" data-id="${d.id}">Reset inscriptions</button> <button class="btn red" data-act="delraid" data-id="${d.id}">Supprimer</button></td>
           </tr>`).join('') || '<tr><td class="muted">Aucun raid planifié.</td></tr>'}
         </table>
       </div>
@@ -508,6 +508,11 @@ const ACT = {
   },
   unsign: async el => {
     await api(`/api/raid-dates/${el.dataset.id}/signup`, 'DELETE');
+    render();
+  },
+  resetsign: async el => {
+    if (!confirm('Supprimer toutes les inscriptions de cette session ? Action définitive.')) return;
+    await api(`/api/admin/raid-dates/${el.dataset.id}/signups`, 'DELETE');
     render();
   },
   setdate: el => { SR.date = el.dataset.id; render(); },
