@@ -180,37 +180,55 @@ const RAID_IMG = { bd: '/barrow-deeps.jpg', ony: '/onyxia.jpg', hy: '/hyjal-summ
 
 async function viewHome() {
   const dates = await api('/api/raid-dates');
-  const lists = await Promise.all(dates.map(d => api(`/api/raid-dates/${d.id}/signups`)));
+  const lists = {};
+  await Promise.all(dates.map(async d => { lists[d.id] = await api(`/api/raid-dates/${d.id}/signups`); }));
   const member = S.me.role === 'member';
-  const card = (d, signups, i) => {
-    const srCount = signups.reduce((n, s) => n + ((s.sr_items || []).length), 0);
-    return `<div class="card" style="max-width:760px;margin:10px auto 18px;padding:0;overflow:hidden">
-      <div style="padding:26px 24px 22px;min-height:300px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.15),rgba(11,13,18,.85) 75%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center/cover no-repeat">
-        <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
-        <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
-        <div class="muted" style="margin-bottom:14px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
-        <div class="row">
-          <button class="btn gold" data-act="sign" data-id="${d.id}" data-s="inscrit">Je m'inscris</button>
-          <a class="btn" href="#/sr/${esc(d.raid_id)}">Réserver un SR</a>
-          ${member ? `<button class="btn red" data-act="absence" data-id="${d.id}">Signaler une absence</button>` : ''}
-        </div>
+  S.homeSel = S.homeSel || {};
+  const raidIds = [...new Set(dates.map(d => d.raid_id))].sort((a, b) => ['bd', 'hy', 'ony'].indexOf(a) - ['bd', 'hy', 'ony'].indexOf(b));
+  const shortDate = s => new Date(s + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  const rosterRow = (s, dateId) => `<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid #1d222c">
+      <div style="min-width:0">
+        <div>${esc(s.char_name || s.pseudo)}</div>
+        <div class="muted" style="font-size:12px">${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</div>
+        <div style="font-size:12px;margin-top:3px">${s.sr_items && s.sr_items.length ? s.sr_items.map(it => wowheadLink(it)).join(', ') : '<span class="muted">Aucun SR</span>'}</div>
       </div>
-      <div style="padding:18px 24px 22px">
-        <div class="row" style="gap:10px;margin-bottom:16px">
-          <div style="background:#141820;border-radius:8px;padding:10px 16px;min-width:90px"><div class="muted" style="font-size:11px">Inscrits</div><div style="font-size:20px">${signups.length}</div></div>
-          <div style="background:#141820;border-radius:8px;padding:10px 16px;min-width:90px"><div class="muted" style="font-size:11px">Absents</div><div style="font-size:20px">${d.absents}</div></div>
-          <div style="background:#141820;border-radius:8px;padding:10px 16px;min-width:90px"><div class="muted" style="font-size:11px">SR réservés</div><div style="font-size:20px;color:#c9a227">${srCount}</div></div>
+      ${s.user_id === S.me.id ? `<button class="btn red" style="font-size:12px;padding:5px 10px;white-space:nowrap" data-act="unsign" data-id="${dateId}">Me désinscrire</button>` : ''}
+    </div>`;
+  const card = rid => {
+    const mine = dates.filter(d => d.raid_id === rid).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const sel = mine.find(d => String(d.id) === String(S.homeSel[rid])) || mine[0];
+    const signups = lists[sel.id] || [];
+    const roster = ['tank', 'heal', 'dps'].map(k => {
+      const rows = signups.filter(s => s.fonction === k);
+      return `<div style="margin-top:12px">
+        <div style="display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:1.5px;color:${FN[k].color};padding-bottom:6px;border-bottom:1px solid #1d222c">${icon(k)} ${FN[k].label.toUpperCase()} · ${rows.length}</div>
+        ${rows.map(s => rosterRow(s, sel.id)).join('') || '<div class="muted" style="font-size:12px;padding:6px 0">Aucun inscrit</div>'}
+      </div>`;
+    }).join('');
+    const chips = mine.map(d => `<span class="chip ${d.id === sel.id ? 'on' : ''}" data-act="pickdate" data-id="${d.id}" data-r="${rid}" style="cursor:pointer">${shortDate(d.date)}</span>`).join('');
+    return `<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column">
+      <div style="height:130px;position:relative;background:linear-gradient(180deg,rgba(11,13,18,.1),rgba(11,13,18,.9)),url('${RAID_IMG[rid] || ''}') center/cover no-repeat">
+        <h2 style="position:absolute;left:16px;bottom:12px;margin:0;font-family:Georgia,serif;font-weight:400;font-size:21px">${esc(sel.raid_name)}</h2>
+      </div>
+      <div style="padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px">
+        <div style="font-size:13px">Prochaine : ${fmt(sel.date)} · ${esc(sel.heure || '')}</div>
+        <div class="muted" style="font-size:12px">Inscrits ${signups.length} · Absents ${sel.absents} · SR ${signups.reduce((n, s) => n + (s.sr_items || []).length, 0)}</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn gold" data-act="sign" data-id="${sel.id}" data-s="inscrit">Je m'inscris</button>
+          <a class="btn" href="#/sr/${esc(rid)}">Réserver un SR</a>
+          ${member ? `<button class="btn red" data-act="absence" data-id="${sel.id}">Absence</button>` : ''}
         </div>
-        ${groupCols(signups, d.id)}
+        ${roster}
+        <div class="row" style="gap:6px;flex-wrap:wrap;border-top:1px solid #1d222c;padding-top:10px;margin-top:auto;align-items:center">
+          <span class="muted" style="font-size:10px;letter-spacing:1.5px;width:100%">${mine.length > 1 ? 'SESSIONS' : 'SESSION UNIQUE'}</span>${chips}
+        </div>
       </div>
     </div>`;
   };
   app.innerHTML = header('accueil') + `<main>
-    ${dates.length ? dates.map((d, i) => card(d, lists[i], i)).join('') : `<div class="card muted">Aucun raid planifié pour le moment.</div>`}
-    <h2 style="margin-top:24px">Les raids</h2>
-    <div class="grid" style="grid-template-columns:repeat(3,1fr)">
-      ${S.raids.map(r => `<a class="card" href="#/raids"><div style="font-family:Georgia,serif;font-size:18px">${esc(r.name)}</div><div class="muted" style="margin-top:6px">${esc(r.size)} · ${esc(r.info)}</div></a>`).join('')}
-    </div>
+    <style>.raids-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}@media(max-width:860px){.raids-grid{grid-template-columns:1fr}}</style>
+    <div class="eyebrow" style="margin:6px 0 12px">LES RAIDS · PROCHAINES SESSIONS</div>
+    ${raidIds.length ? `<div class="raids-grid">${raidIds.map(card).join('')}</div>` : `<div class="card muted">Aucun raid planifié pour le moment.</div>`}
   </main>`;
 }
 
@@ -510,6 +528,7 @@ const ACT = {
     await api(`/api/raid-dates/${el.dataset.id}/signup`, 'DELETE');
     render();
   },
+  pickdate: el => { S.homeSel[el.dataset.r] = el.dataset.id; render(); },
   resetall: async () => {
     if (!confirm('Supprimer TOUTES les inscriptions de TOUS les raids ? Action définitive.')) return;
     await api('/api/admin/signups', 'DELETE');
