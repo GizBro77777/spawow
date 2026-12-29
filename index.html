@@ -266,6 +266,8 @@ async function render() {
     const views = { connexion: viewLogin, accueil: viewHome, raids: viewRaids, sr: viewSR, roster: viewRoster,
                     calendrier: viewCalendar, profil: viewProfile, admin: viewAdmin };
     await (views[page] || viewHome)(arg);
+    if (S.onboard && S.me) await viewProfile();
+    else { const o = document.getElementById('ovl'); if (o) o.innerHTML = ''; }
     // Relance les infobulles Wowhead sur les liens insérés dynamiquement
     if (window.$WowheadPower && $WowheadPower.refreshLinks) $WowheadPower.refreshLinks();
   } catch (e) {
@@ -397,69 +399,118 @@ function viewRaids() {
 }
 
 // ---------- Soft Reserve ----------
+const bslug = n => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const initials = n => n.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const SR_CSS = `<style>
+.sr-sec{background:#161a22;border:1px solid #262b36;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.sr-lbl{font-size:11px;letter-spacing:1.5px;color:#8a909c;text-transform:uppercase;margin-bottom:12px}
+.sr-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#10131a;border:1px solid #262b36;border-radius:10px;padding:5px}
+.sr-tab{text-align:center;padding:12px 8px;border-radius:7px;color:#8a909c;font-size:14px;text-decoration:none}
+.sr-tab small{display:block;font-size:11px;opacity:.8;margin-top:2px}
+.sr-tab.on{background:#c9a227;color:#1a1405;font-weight:600}
+.sr-tab.on small{color:#1a1405}
+.sr-dates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.sr-date{text-align:left;border:1px solid #262b36;border-radius:10px;padding:12px 14px;background:#10131a;cursor:pointer;color:#c9ccd3;font:inherit}
+.sr-date .dow{font-size:11px;color:#8a909c;text-transform:uppercase;letter-spacing:1px}
+.sr-date .day{font-family:Georgia,serif;font-size:24px;line-height:1.15;margin:2px 0}
+.sr-date .meta{font-size:12px;color:#8a909c}
+.sr-date.on{border-color:#c9a227;background:#1d1a10}
+.sr-date.on .dow,.sr-date.on .meta{color:#c9a227}
+.sr-mine{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+.sr-quota{font-family:Georgia,serif;font-size:30px;padding-right:8px}
+.sr-quota span{color:#8a909c;font-size:16px}
+.sr-slot{border:1px dashed #3a4150;border-radius:10px;padding:12px 14px;color:#8a909c;font-size:13px;display:flex;justify-content:space-between;align-items:center;min-height:56px;gap:8px}
+.sr-slot.filled{border:1px solid #c9a227;color:#e8e4d8;background:#1d1a10}
+.sr-slot b{color:#c9a227;font-weight:500;display:block}
+.sr-bosses{display:flex;gap:20px;flex-wrap:wrap;padding:4px 0 6px}
+.boss-b{width:96px;text-align:center;cursor:pointer;background:none;border:0;color:#8a909c;font:inherit;padding:0}
+.boss-b .av{position:relative;width:68px;height:68px;border-radius:50%;margin:0 auto;border:2px solid #262b36;background:#222836;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;color:#c9ccd3}
+.boss-b .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.boss-b .nm{display:block;font-size:12px;margin-top:8px;line-height:1.3}
+.boss-b .cnt{display:inline-block;background:#222836;border-radius:999px;padding:0 7px;font-size:11px;margin-top:4px}
+.boss-b.on .av{border-color:#c9a227}
+.boss-b.on .nm{color:#c9a227}
+.boss-b.on .cnt{background:#c9a227;color:#1a1405}
+.sr-grp h3{font-family:Georgia,serif;font-weight:400;font-size:19px;margin:18px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.sr-grp h3 small{font-family:system-ui;font-size:12px;color:#8a909c}
+.sr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px;border-radius:8px}
+.sr-row:nth-child(odd){background:#12151c}
+.sr-row .sl{font-size:12px;color:#8a909c;margin-top:2px}
+.sr-who{font-size:12px;color:#8a909c;text-align:right;max-width:240px}
+.sr-who span{display:inline-block;background:#222836;color:#e8e4d8;border-radius:999px;padding:3px 9px;margin:2px}
+@media(max-width:860px){.sr-dates{grid-template-columns:repeat(2,minmax(0,1fr))}.sr-mine{grid-template-columns:1fr}}
+</style>`;
+
 async function viewSR(arg) {
   if (arg && arg !== SR.raid) { SR.raid = arg; SR.boss = ''; }
   if (!SR.raid) SR.raid = S.raids[0].id;
   const raid = S.raids.find(r => r.id === SR.raid) || S.raids[0];
   SR.raid = raid.id;
-  const dates = (await api('/api/raid-dates')).filter(d => d.raid_id === raid.id);
+  const allDates = await api('/api/raid-dates');
+  const dates = allDates.filter(d => d.raid_id === raid.id);
   if (!dates.some(d => String(d.id) === String(SR.date))) SR.date = dates[0] ? dates[0].id : null;
   const mine = await api('/api/sr');
   const all = SR.date ? await api(`/api/raid-dates/${SR.date}/sr`) : [];
   const here = mine.filter(x => String(x.raid_date_id) === String(SR.date));
+  const full = here.length >= SR_LIMIT;
+  const dayCount = r => allDates.filter(d => d.raid_id === r.id).length;
 
-  const rows = [];
-  raid.bosses.forEach(b => {
-    if (SR.boss && SR.boss !== b.name) return;
-    b.loot.forEach(it => rows.push({ nom: it.nom, slot: it.slot, boss: b.name }));
-  });
-
-  const rowHtml = it => {
-    const res = all.filter(x => x.item === it.nom && x.boss === it.boss);
-    const mineRow = here.find(x => x.item === it.nom && x.boss === it.boss);
-    const full = here.length >= SR_LIMIT;
+  const rowHtml = (it, b) => {
+    const res = all.filter(x => x.item === it.nom && x.boss === b.name);
+    const mineRow = here.find(x => x.item === it.nom && x.boss === b.name);
     const btn = mineRow
       ? `<button class="btn red" data-act="unsr" data-id="${mineRow.id}">Retirer</button>`
-      : `<button class="btn gold" data-act="reserve" data-boss="${esc(it.boss)}" data-item="${esc(it.nom)}" data-slot="${esc(it.slot)}" ${full ? 'disabled' : ''}>Réserver</button>`;
-    return `<tr>
-      <td>${wowheadLink(it.nom)}</td>
-      <td class="muted">${esc(it.slot)}</td>
-      <td class="muted">${esc(it.boss)}</td>
-      <td>${res.length ? res.map(x => esc(x.char_name || x.pseudo)).join(', ') : '<span class="muted">—</span>'}</td>
-      <td style="text-align:right">${SR.date ? btn : ''}</td>
-    </tr>`;
+      : `<button class="btn gold" data-act="reserve" data-boss="${esc(b.name)}" data-item="${esc(it.nom)}" data-slot="${esc(it.slot)}" ${full ? 'disabled style="opacity:.4;cursor:not-allowed"' : ''}>Réserver</button>`;
+    return `<div class="sr-row">
+      <div>${wowheadLink(it.nom)}<div class="sl">${esc(it.slot)}</div></div>
+      <div class="sr-who">${res.length ? res.map(x => `<span>${esc(x.char_name || x.pseudo)}</span>`).join('') : '<span style="background:none;color:#5b6376;padding:0">Personne</span>'}</div>
+      <div>${SR.date ? btn : ''}</div>
+    </div>`;
   };
 
-  app.innerHTML = header('sr') + `<main>
+  const bubble = (v, label, count, imgSrc, init) => `<button class="boss-b ${SR.boss === v ? 'on' : ''}" data-act="setboss" data-v="${esc(v)}" aria-pressed="${SR.boss === v}">
+      <span class="av">${imgSrc ? `<img src="${imgSrc}" alt="" onerror="this.remove()">` : ''}${esc(init)}</span>
+      <span class="nm">${esc(label)}</span><span class="cnt">${count}</span></button>`;
+
+  const shown = raid.bosses.filter(b => !SR.boss || SR.boss === b.name);
+  const totalItems = raid.bosses.reduce((n, b) => n + b.loot.length, 0);
+  const groups = shown.map(b => {
+    const soft = b.loot.filter(it => all.some(x => x.item === it.nom && x.boss === b.name)).length;
+    return `<div class="sr-grp"><h3>${esc(b.name)} <small>${b.loot.length} objets · ${soft} soft-réservés</small></h3>${b.loot.map(it => rowHtml(it, b)).join('')}</div>`;
+  }).join('');
+
+  const dateTiles = dates.map(d => {
+    const on = String(d.id) === String(SR.date);
+    const dt = new Date(d.date + 'T12:00:00');
+    const dow = dt.toLocaleDateString('fr-FR', { weekday: 'long' });
+    const day = dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    return `<button class="sr-date ${on ? 'on' : ''}" data-act="setdate" data-id="${d.id}">
+      <div class="dow">${dow}</div><div class="day">${day}</div>
+      <div class="meta">${esc(d.heure || '')} · ${d.inscrits} inscrit(s)${on ? ` · Mes SR : ${here.length} / ${SR_LIMIT}` : ''}</div></button>`;
+  }).join('');
+
+  const slots = Array.from({ length: SR_LIMIT }, (_, i) => {
+    const x = here[i];
+    return x
+      ? `<div class="sr-slot filled"><div><b>${esc(x.item)}</b><span style="font-size:12px;color:#8a909c">${esc(x.boss)}</span></div><button class="btn red" data-act="unsr" data-id="${x.id}" style="padding:5px 10px;font-size:12px">Retirer</button></div>`
+      : `<div class="sr-slot">Emplacement ${i + 1} · vide</div>`;
+  }).join('');
+
+  app.innerHTML = header('sr') + SR_CSS + `<main style="max-width:1000px">
     <div class="eyebrow">SOFT RESERVE</div>
-    <h1>${esc(raid.name)}</h1>
-    <div class="row" style="margin-bottom:14px">
-      ${S.raids.map(r => `<a class="chip ${r.id === raid.id ? 'on' : ''}" href="#/sr/${r.id}">${esc(r.name)}</a>`).join('')}
+    <h1>Réserver mes SR</h1>
+    <div class="sr-sec"><div class="sr-lbl">1 · Choisis le raid</div>
+      <div class="sr-tabs">${S.raids.map(r => `<a class="sr-tab ${r.id === raid.id ? 'on' : ''}" href="#/sr/${r.id}">${esc(r.name)}<small>${dayCount(r)} session(s)</small></a>`).join('')}</div>
     </div>
     ${dates.length ? `
-      <div class="row" style="margin-bottom:16px">
-        ${dates.map(d => `<button class="chip ${String(d.id) === String(SR.date) ? 'on' : ''}" data-act="setdate" data-id="${d.id}">${fmt(d.date)} · ${esc(d.heure || '')}</button>`).join('')}
-      </div>
-      <div class="card" style="margin-bottom:16px">
-        <div class="row" style="justify-content:space-between">
-          <div><span class="eyebrow">MES SR</span> <strong>${here.length} / ${SR_LIMIT}</strong></div>
-          <div class="row">${here.map(x => `<span class="chip on">${esc(x.item)} <a data-act="unsr" data-id="${x.id}">✕</a></span>`).join('') || '<span class="muted">Aucun SR pour cette date</span>'}</div>
-        </div>
-      </div>
-      <div class="row" style="justify-content:space-between;margin-bottom:12px">
-        <select id="bossSel" style="width:280px">
-          <option value="">Tous les boss</option>
-          ${raid.bosses.map(b => `<option value="${esc(b.name)}" ${SR.boss === b.name ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
-        </select>
-        <span class="muted">${rows.length} objets</span>
-      </div>
-      <div class="card" style="padding:0">
-        <table>
-          <tr><th>OBJET</th><th>SLOT</th><th>BOSS</th><th>SOFT-RÉSERVÉ PAR</th><th></th></tr>
-          ${rows.map(rowHtml).join('')}
-        </table>
-      </div>`
-    : `<div class="card muted">Aucune date planifiée pour ce raid. L'officier doit en ajouter une dans l'admin.</div>`}
+    <div class="sr-sec"><div class="sr-lbl">2 · Choisis la session</div><div class="sr-dates">${dateTiles}</div></div>
+    <div class="sr-sec"><div class="sr-lbl">3 · Mes SR pour cette session</div>
+      <div class="sr-mine"><div class="sr-quota">${here.length} <span>/ ${SR_LIMIT}</span></div>${slots}</div>
+    </div>
+    <div class="sr-sec"><div class="sr-lbl">4 · Loots par boss</div>
+      <div class="sr-bosses">${bubble('', 'Tous', totalItems, '', 'Tous')}${raid.bosses.map(b => bubble(b.name, b.name, b.loot.length, `/boss/${bslug(b.name)}.jpg`, initials(b.name))).join('')}</div>
+      ${groups}
+    </div>` : `<div class="sr-sec muted">Aucune date planifiée pour ce raid. L'officier doit en ajouter une dans l'admin.</div>`}
     <p class="foot">${SR_LIMIT} SR maximum par personne, par raid et par date. Les SR sont liés à une seule date de raid.</p>
   </main>`;
 }
@@ -524,10 +575,7 @@ async function viewProfile() {
 function paintProfile() {
   const classes = Object.keys(S.classes);
   const specs = PROF.classe ? (S.classes[PROF.classe] || []) : [];
-  app.innerHTML = header('profil') + `<main style="max-width:880px">
-    <div class="eyebrow">MON PROFIL</div>
-    <h1>Mon personnage</h1>
-    <div class="card grid" style="gap:22px">
+  const card = `<div class="grid" style="gap:22px">
       <div>
         <div class="eyebrow" style="margin-bottom:8px">NOM DU PERSONNAGE</div>
         <input id="cn" value="${esc(PROF.char_name || '')}" placeholder="Ex : Gorvak">
@@ -547,10 +595,26 @@ function paintProfile() {
         <div class="row">${specs.map(s => `<button class="btn" data-act="pspec" data-v="${esc(s)}" style="${PROF.spec === s ? 'border-color:#c9a227;color:#c9a227' : ''}">${esc(s)}</button>`).join('')}</div>
       </div>` : ''}
       <div class="row" style="justify-content:flex-end">
-        <button class="btn" data-act="pcancel">Annuler</button>
+        <button class="btn" data-act="pcancel">${S.onboard ? 'Plus tard' : 'Annuler'}</button>
         <button class="btn gold" data-act="psave">Enregistrer</button>
       </div>
-    </div>
+    </div>`;
+  if (S.onboard) {
+    let o = document.getElementById('ovl');
+    if (!o) { o = document.createElement('div'); o.id = 'ovl'; document.body.appendChild(o); }
+    o.innerHTML = `<style>.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}.ov-box{background:#161a22;border:1px solid #262b36;border-radius:12px;padding:22px;width:min(560px,100%);max-height:90vh;overflow:auto}</style>
+      <div class="ov"><div class="ov-box">
+        <div class="eyebrow" style="color:#c9a227">BIENVENUE DANS LA GUILDE</div>
+        <h1 style="margin:6px 0 0">Crée ton profil</h1>
+        <p class="muted" style="font-size:13px;margin:6px 0 16px">Ton nom, ton rôle et ta spécialisation s'affichent sur le roster.</p>
+        ${card}
+      </div></div>`;
+    return;
+  }
+  app.innerHTML = header('profil') + `<main style="max-width:880px">
+    <div class="eyebrow">MON PROFIL</div>
+    <h1>Mon personnage</h1>
+    <div class="card">${card}</div>
   </main>`;
 }
 
@@ -693,6 +757,7 @@ const ACT = {
         ? await api('/api/register', 'POST', { pseudo, password, pickup: $('#lpick').checked })
         : await api('/api/login', 'POST', { pseudo, password });
       S.profile = await api('/api/profile');
+      S.onboard = reg;
       location.hash = '#/accueil';
     } catch (e) { $('#lmsg').textContent = e.message; }
   },
@@ -728,12 +793,14 @@ const ACT = {
   pfn: el => { PROF.fonction = el.dataset.v; paintProfile(); },
   pcls: el => { PROF.classe = el.dataset.v; PROF.spec = ''; paintProfile(); },
   pspec: el => { PROF.spec = el.dataset.v; paintProfile(); },
-  pcancel: () => viewProfile(),
+  pcancel: () => { if (S.onboard) { S.onboard = false; render(); } else viewProfile(); },
+  setboss: el => { SR.boss = el.dataset.v; render(); },
   psave: async () => {
     PROF.char_name = $('#cn').value.trim();
     await api('/api/profile', 'PUT', PROF);
     S.profile = { ...PROF };
-    alert('Profil enregistré.');
+    if (!S.onboard) alert('Profil enregistré.');
+    S.onboard = false;
     render();
   },
   alogin: async () => {
@@ -789,7 +856,6 @@ async function onClick(e) {
 }
 
 function onChange(e) {
-  if (e.target.id === 'bossSel') { SR.boss = e.target.value; render(); }
 }
 
 async function boot() {

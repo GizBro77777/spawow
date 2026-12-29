@@ -81,6 +81,7 @@ app.get('/tank.jpg', (req, res) => res.sendFile(path.join(__dirname, 'tank.jpg')
 app.get('/heal.jpg', (req, res) => res.sendFile(path.join(__dirname, 'heal.jpg')));
 app.get('/onyxia.jpg', (req, res) => res.sendFile(path.join(__dirname, 'onyxia.jpg')));
 app.get('/hyjal-summit.jpg', (req, res) => res.sendFile(path.join(__dirname, 'hyjal-summit.jpg')));
+app.get('/boss/:file', (req, res) => res.sendFile(path.join(__dirname, 'boss', path.basename(req.params.file)), err => { if (err) res.status(404).end(); }));
 app.get('/api/health', (req, res) => res.json({ ok: true, name: 'S.P.A' }));
 
 // ---------- Comptes ----------
