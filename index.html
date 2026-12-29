@@ -55,8 +55,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const FN = {
-  tank: { label: 'Tank', color: '#6fa8ff', svg: '<path d="M12 2 20 5v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/>' },
-  heal: { label: 'Heal', color: '#6fd38a', svg: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>' },
+  tank: { label: 'Tank', color: '#6fa8ff', img: '/tank.jpg' },
+  heal: { label: 'Heal', color: '#6fd38a', img: '/heal.jpg' },
   dps:  { label: 'DPS',  color: '#d88080', img: '/dps.jpg' }
 };
 // Identifiants Wowhead connus (nom de l'objet -> numéro). Les autres objets ouvrent la recherche Wowhead.
@@ -159,7 +159,7 @@ function groupCols(list, dateId) {
   const row = s => `<div style="padding:10px 0;border-bottom:1px solid #1d222c;display:flex;gap:10px;align-items:flex-start">
     ${s.user_id === S.me.id ? `<button data-act="unsign" data-id="${dateId}" aria-label="Retirer mon inscription" title="Retirer mon inscription" style="width:20px;height:20px;border-radius:50%;border:1px solid #d88080;background:none;color:#d88080;cursor:pointer;font-size:13px;line-height:1;padding:0;flex-shrink:0">×</button>` : ''}
     <div>
-      <div>${esc(s.char_name || s.pseudo)}</div>
+      <div>${icon(s.fonction)} ${esc(s.char_name || s.pseudo)}</div>
       <div class="muted" style="font-size:12px">${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</div>
       ${s.sr_items ? `<div class="gold-t" style="font-size:12px;margin-top:4px">${esc(s.sr_items)}</div>` : `<div class="muted" style="font-size:12px;margin-top:4px">Aucun SR</div>`}
     </div>
@@ -167,7 +167,7 @@ function groupCols(list, dateId) {
   const box = ([k, label, color]) => {
     const rows = list.filter(s => s.fonction === k);
     return `<div style="background:#141820;border-radius:10px;padding:12px">
-      <div style="font-size:11px;letter-spacing:2px;color:${color};padding-bottom:8px;border-bottom:1px solid #1d222c">${label.toUpperCase()} · ${rows.length}</div>
+      <div style="font-size:11px;letter-spacing:2px;color:${color};padding-bottom:8px;border-bottom:1px solid #1d222c">${icon(k)} ${label.toUpperCase()} · ${rows.length}</div>
       ${rows.map(row).join('') || '<div class="muted" style="font-size:12px;padding:10px 0">Aucun inscrit</div>'}
     </div>`;
   };
@@ -185,7 +185,7 @@ async function viewHome() {
   const card = (d, signups, i) => {
     const srCount = signups.reduce((n, s) => n + (s.sr_items ? s.sr_items.split(', ').length : 0), 0);
     return `<div class="card" style="margin:10px 0 18px;padding:0;overflow:hidden">
-      <div style="padding:26px 24px 22px;min-height:340px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.15),rgba(11,13,18,.85) 75%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center 25%/cover no-repeat">
+      <div style="padding:26px 24px 22px;min-height:360px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.15),rgba(11,13,18,.85) 75%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center 20%/cover no-repeat">
         <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
         <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
         <div class="muted" style="margin-bottom:14px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
