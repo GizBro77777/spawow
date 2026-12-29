@@ -75,6 +75,7 @@ app.use(session({
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/logo.png', (req, res) => res.sendFile(path.join(__dirname, 'logo.png')));
 app.get('/barrow-deeps.jpg', (req, res) => res.sendFile(path.join(__dirname, 'barrow-deeps.jpg')));
+app.get('/dps.jpg', (req, res) => res.sendFile(path.join(__dirname, 'dps.jpg')));
 app.get('/onyxia.webp', (req, res) => res.sendFile(path.join(__dirname, 'onyxia.webp')));
 app.get('/hyjal-summit.jpg', (req, res) => res.sendFile(path.join(__dirname, 'hyjal-summit.jpg')));
 app.get('/api/health', (req, res) => res.json({ ok: true, name: 'S.P.A' }));

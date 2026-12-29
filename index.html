@@ -57,7 +57,7 @@ const fmt = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { weekday
 const FN = {
   tank: { label: 'Tank', color: '#6fa8ff', svg: '<path d="M12 2 20 5v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5z"/>' },
   heal: { label: 'Heal', color: '#6fd38a', svg: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>' },
-  dps:  { label: 'DPS',  color: '#d88080', svg: '<path d="M4 4 20 20M20 4 4 20M3 15l6 6M15 3l6 6" stroke="#d88080" stroke-width="2.4" stroke-linecap="round" fill="none"/>' }
+  dps:  { label: 'DPS',  color: '#d88080', img: '/dps.jpg' }
 };
 // Identifiants Wowhead connus (nom de l'objet -> numéro). Les autres objets ouvrent la recherche Wowhead.
 const WH_IDS = {
@@ -82,7 +82,9 @@ const wowheadLink = nom => {
   }
   return `<a href="https://www.wowhead.com/forever/search?q=${encodeURIComponent(nom)}" target="_blank" rel="noopener" class="gold-t">${esc(nom)}</a>`;
 };
-const icon = k => FN[k] ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="${FN[k].color}" style="vertical-align:-2px">${FN[k].svg}</svg>` : '';
+const icon = k => !FN[k] ? '' : FN[k].img
+  ? `<img src="${FN[k].img}" alt="" width="16" height="16" style="border-radius:50%;vertical-align:-3px">`
+  : `<svg width="14" height="14" viewBox="0 0 24 24" fill="${FN[k].color}" style="vertical-align:-2px">${FN[k].svg}</svg>`;
 
 async function api(url, method = 'GET', body) {
   const opt = { method, credentials: 'same-origin', headers: {} };
@@ -160,7 +162,6 @@ function groupCols(list, dateId) {
       <div>${esc(s.char_name || s.pseudo)}</div>
       <div class="muted" style="font-size:12px">${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</div>
       ${s.sr_items ? `<div class="gold-t" style="font-size:12px;margin-top:4px">${esc(s.sr_items)}</div>` : `<div class="muted" style="font-size:12px;margin-top:4px">Aucun SR</div>`}
-      ${s.status === 'inscrit' ? '' : '<div class="muted" style="font-size:12px">Peut-être</div>'}
     </div>
   </div>`;
   const box = ([k, label, color]) => {
@@ -184,13 +185,12 @@ async function viewHome() {
   const card = (d, signups, i) => {
     const srCount = signups.reduce((n, s) => n + (s.sr_items ? s.sr_items.split(', ').length : 0), 0);
     return `<div class="card" style="margin:10px 0 18px;padding:0;overflow:hidden">
-      <div style="padding:26px 24px 22px;min-height:230px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.35),rgba(11,13,18,.85) 70%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center/cover no-repeat">
+      <div style="padding:26px 24px 22px;min-height:340px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.15),rgba(11,13,18,.85) 75%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center 25%/cover no-repeat">
         <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
         <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
         <div class="muted" style="margin-bottom:14px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
         <div class="row">
           <button class="btn gold" data-act="sign" data-id="${d.id}" data-s="inscrit">Je m'inscris</button>
-          <button class="btn" data-act="sign" data-id="${d.id}" data-s="peut-etre">Peut-être</button>
           <a class="btn" href="#/sr/${esc(d.raid_id)}">Réserver un SR</a>
           ${member ? `<button class="btn red" data-act="absence" data-id="${d.id}">Signaler une absence</button>` : ''}
         </div>
