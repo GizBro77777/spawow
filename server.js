@@ -309,8 +309,8 @@ app.delete('/api/admin/raid-dates/:id', requireOfficer, wrap(async (req, res) =>
   res.json({ ok: true });
 }));
 
-app.delete('/api/admin/raid-dates/:id/signups', requireOfficer, wrap(async (req, res) => {
-  await pool.query('DELETE FROM signups WHERE raid_date_id = $1', [req.params.id]);
+app.delete('/api/admin/signups', requireOfficer, wrap(async (req, res) => {
+  await pool.query('DELETE FROM signups');
   res.json({ ok: true });
 }));
 

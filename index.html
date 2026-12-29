@@ -408,7 +408,7 @@ async function viewAdmin() {
     <button class="chip ${ADMIN_TAB === 'raids' ? 'on' : ''}" data-act="atab" data-v="raids">Raids & absences</button>
     <button class="chip ${ADMIN_TAB === 'recap' ? 'on' : ''}" data-act="atab" data-v="recap">Recap SR</button>
   </div>`;
-  const top = `<div class="row" style="justify-content:space-between"><div class="eyebrow">ESPACE OFFICIER</div><button class="btn" data-act="alogout">Quitter l'admin</button></div>`;
+  const top = `<div class="row" style="justify-content:space-between"><div class="eyebrow">ESPACE OFFICIER</div><div class="row"><button class="btn red" data-act="resetall">Reset les inscriptions</button><button class="btn" data-act="alogout">Quitter l'admin</button></div></div>`;
 
   if (ADMIN_TAB === 'recap') return adminRecap(top, tabs);
 
@@ -431,7 +431,7 @@ async function viewAdmin() {
           ${dates.map(d => `<tr>
             <td>${fmt(d.date)}</td><td>${esc(d.raid_name)}</td><td class="muted">${esc(d.heure || '')}</td>
             <td class="muted">${d.inscrits} inscrit(s) · ${d.absents} absent(s)</td>
-            <td><button class="btn red" data-act="resetsign" data-id="${d.id}">Reset inscriptions</button> <button class="btn red" data-act="delraid" data-id="${d.id}">Supprimer</button></td>
+            <td><button class="btn red" data-act="delraid" data-id="${d.id}">Supprimer</button></td>
           </tr>`).join('') || '<tr><td class="muted">Aucun raid planifié.</td></tr>'}
         </table>
       </div>
@@ -510,9 +510,9 @@ const ACT = {
     await api(`/api/raid-dates/${el.dataset.id}/signup`, 'DELETE');
     render();
   },
-  resetsign: async el => {
-    if (!confirm('Supprimer toutes les inscriptions de cette session ? Action définitive.')) return;
-    await api(`/api/admin/raid-dates/${el.dataset.id}/signups`, 'DELETE');
+  resetall: async () => {
+    if (!confirm('Supprimer TOUTES les inscriptions de TOUS les raids ? Action définitive.')) return;
+    await api('/api/admin/signups', 'DELETE');
     render();
   },
   setdate: el => { SR.date = el.dataset.id; render(); },
