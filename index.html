@@ -50,6 +50,7 @@ const SR = { raid: null, date: null, boss: '' };
 const SR_LIMIT = 2;
 let PROF = null;
 let ADMIN_TAB = 'raids';
+let ADMIN_RAID = null, ADMIN_MONTH = null, ADMIN_SEL = null;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -432,27 +433,62 @@ async function viewAdmin() {
 
   const dates = await api('/api/raid-dates');
   const abs = await api('/api/admin/absences');
+  const SHORT = { bd: 'Barrow', hy: 'Hyjal', ony: 'Onyxia' };
+  if (!ADMIN_RAID || !S.raids.some(r => r.id === ADMIN_RAID)) ADMIN_RAID = S.raids[0].id;
+  const mine = dates.filter(d => d.raid_id === ADMIN_RAID);
+  if (!ADMIN_MONTH) {
+    const t = new Date();
+    ADMIN_MONTH = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`;
+  }
+  const [Y, M] = ADMIN_MONTH.split('-').map(Number);
+  const firstDow = (new Date(Y, M - 1, 1).getDay() + 6) % 7;
+  const nDays = new Date(Y, M, 0).getDate();
+  const prevN = new Date(Y, M - 1, 0).getDate();
+  const total = Math.ceil((firstDow + nDays) / 7) * 7;
+  const byDate = {};
+  mine.forEach(d => { byDate[d.date] = d; });
+  let cells = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => `<div class="adm-dow">${x}</div>`).join('');
+  for (let i = 0; i < total; i++) {
+    const n = i - firstDow + 1;
+    const inM = n >= 1 && n <= nDays;
+    const ds = inM ? `${Y}-${String(M).padStart(2, '0')}-${String(n).padStart(2, '0')}` : '';
+    const s = ds ? byDate[ds] : null;
+    const cls = ['adm-day', s ? 'has' : '', s && String(s.id) === String(ADMIN_SEL) ? 'sel' : ''].join(' ');
+    const label = inM ? n : (n < 1 ? prevN + n : n - nDays);
+    cells += inM
+      ? `<button class="${cls}" data-act="adminday" data-date="${ds}" data-id="${s ? s.id : ''}"><span>${label}</span>${s ? `<em>${SHORT[ADMIN_RAID] || ''}</em>` : ''}</button>`
+      : `<button class="adm-day out" disabled><span>${label}</span></button>`;
+  }
+  const sel = mine.find(d => String(d.id) === String(ADMIN_SEL));
+  const monthName = new Date(Y, M - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const panel = sel
+    ? `<div class="card" style="padding:14px 16px">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+          <div>
+            <div>${esc(sel.raid_name)} · ${fmt(sel.date)}</div>
+            <div class="muted" style="font-size:12px">Session sélectionnée · ${esc(sel.heure || '—')} · inscrits ${sel.inscrits} · absents ${sel.absents}</div>
+          </div>
+          <button class="btn" data-act="admintime" data-id="${sel.id}" data-h="${esc(sel.heure || '')}">Changer l'heure</button>
+        </div>
+        <button class="btn red" style="margin-top:10px" data-act="adminremove" data-id="${sel.id}">Retirer cette session</button>
+      </div>`
+    : `<div class="card muted" style="font-size:13px">Clique sur un jour vide pour ajouter une session. Clique sur une session existante pour la modifier.</div>`;
+
   app.innerHTML = header('admin') + `<main>
+    <style>.adm-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:12px}.adm-dow{font-size:11px;color:#6b7280;text-align:center;padding-bottom:4px}.adm-day{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;min-height:54px;padding:6px;border:1px solid #262b36;border-radius:8px;background:#141820;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}.adm-day.out{opacity:.3;cursor:default}.adm-day.has{border-color:#6fd38a}.adm-day.sel{box-shadow:0 0 0 2px #c9a227}.adm-day em{font-style:normal;font-size:11px;color:#6fd38a}</style>
     ${top}${tabs}
-    <div class="grid" style="grid-template-columns:300px 1fr 320px;align-items:start">
-      <div class="card grid" style="gap:12px">
-        <h2>Ajouter un raid</h2>
-        <select id="ar">${S.raids.map(r => `<option value="${r.id}">${esc(r.name)} (${esc(r.size)})</option>`).join('')}</select>
-        <input id="ad" type="date">
-        <input id="ah" placeholder="Heure (ex : 20h30)">
-        <input id="an" placeholder="Note (optionnel)">
-        <button class="btn gold" data-act="addraid" style="justify-content:center">Publier sur l'accueil</button>
+    <div class="row" style="margin:0 0 14px;gap:8px">${S.raids.map(r => `<button class="chip ${r.id === ADMIN_RAID ? 'on' : ''}" data-act="adminraid" data-v="${r.id}">${esc(r.name)}</button>`).join('')}</div>
+    <div class="grid" style="gap:14px">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <button class="btn" data-act="adminmonth" data-v="-1">‹</button>
+          <h2 style="margin:0;text-transform:capitalize">${monthName}</h2>
+          <button class="btn" data-act="adminmonth" data-v="1">›</button>
+        </div>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">Clique sur un jour vide pour ajouter une session, sur une session pour la sélectionner.</p>
+        <div class="adm-grid">${cells}</div>
       </div>
-      <div class="card" style="padding:0">
-        <div style="padding:16px 22px"><h2 style="margin:0">Raids planifiés</h2></div>
-        <table>
-          ${dates.map(d => `<tr>
-            <td>${fmt(d.date)}</td><td>${esc(d.raid_name)}</td><td class="muted">${esc(d.heure || '')}</td>
-            <td class="muted">${d.inscrits} inscrit(s) · ${d.absents} absent(s)</td>
-            <td><button class="btn red" data-act="delraid" data-id="${d.id}">Supprimer</button></td>
-          </tr>`).join('') || '<tr><td class="muted">Aucun raid planifié.</td></tr>'}
-        </table>
-      </div>
+      ${panel}
       <div class="card">
         <h2>Absences signalées</h2>
         ${abs.map(a => `<div style="padding:10px 0;border-bottom:1px solid #1d222c">
@@ -561,6 +597,32 @@ const ACT = {
   alogout: async () => {
     await api('/api/admin/logout', 'POST');
     location.hash = '#/accueil';
+  },
+  adminraid: el => { ADMIN_RAID = el.dataset.v; ADMIN_SEL = null; ADMIN_MONTH = null; render(); },
+  adminmonth: el => {
+    const [y, m] = ADMIN_MONTH.split('-').map(Number);
+    const d = new Date(y, m - 1 + Number(el.dataset.v), 1);
+    ADMIN_MONTH = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    ADMIN_SEL = null; render();
+  },
+  adminday: async el => {
+    if (el.dataset.id) { ADMIN_SEL = el.dataset.id; render(); return; }
+    await api('/api/admin/raid-dates', 'POST', { raid_id: ADMIN_RAID, date: el.dataset.date, heure: '21h00', note: '' });
+    const list = await api('/api/raid-dates');
+    const created = list.find(d => d.raid_id === ADMIN_RAID && d.date === el.dataset.date);
+    ADMIN_SEL = created ? created.id : null;
+    render();
+  },
+  admintime: async el => {
+    const v = prompt("Nouvelle heure (ex : 21h00)", el.dataset.h || '21h00');
+    if (v === null) return;
+    await api(`/api/admin/raid-dates/${el.dataset.id}`, 'PUT', { heure: v.trim() });
+    render();
+  },
+  adminremove: async el => {
+    if (!confirm('Retirer cette session du calendrier ? Ses inscriptions seront supprimées.')) return;
+    await api(`/api/admin/raid-dates/${el.dataset.id}`, 'DELETE');
+    ADMIN_SEL = null; render();
   },
   atab: el => { ADMIN_TAB = el.dataset.v; render(); },
   addraid: async () => {

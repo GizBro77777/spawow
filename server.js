@@ -309,6 +309,12 @@ app.delete('/api/admin/raid-dates/:id', requireOfficer, wrap(async (req, res) =>
   res.json({ ok: true });
 }));
 
+app.put('/api/admin/raid-dates/:id', requireOfficer, wrap(async (req, res) => {
+  const heure = String(req.body.heure || '').slice(0, 20);
+  await pool.query('UPDATE raid_dates SET heure = $1 WHERE id = $2', [heure, req.params.id]);
+  res.json({ ok: true });
+}));
+
 app.delete('/api/admin/signups', requireOfficer, wrap(async (req, res) => {
   await pool.query('DELETE FROM signups');
   res.json({ ok: true });
