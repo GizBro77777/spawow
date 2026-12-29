@@ -184,7 +184,7 @@ app.get('/api/raid-dates', requireUser, wrap(async (req, res) => {
 app.get('/api/raid-dates/:id/signups', requireUser, wrap(async (req, res) => {
   const { rows } = await pool.query(`
     SELECT u.id AS user_id, u.pseudo, u.char_name, u.fonction, u.classe, u.spec, u.is_pickup, s.status,
-      (SELECT string_agg(sr.item, ', ' ORDER BY sr.created_at) FROM sr
+      (SELECT array_agg(sr.item ORDER BY sr.created_at) FROM sr
         WHERE sr.user_id = s.user_id AND sr.raid_date_id = s.raid_date_id) AS sr_items
     FROM signups s JOIN users u ON u.id = s.user_id
     WHERE s.raid_date_id = $1 ORDER BY s.created_at`, [req.params.id]);

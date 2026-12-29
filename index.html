@@ -157,11 +157,11 @@ function viewLogin() {
 function groupCols(list, dateId) {
   const cols = [['tank', 'Tank', '#6fa8ff'], ['heal', 'Heal', '#6fd38a'], ['dps', 'DPS', '#d88080']];
   const row = s => `<div style="padding:10px 0;border-bottom:1px solid #1d222c;display:flex;gap:10px;align-items:flex-start">
-    ${s.user_id === S.me.id ? `<button data-act="unsign" data-id="${dateId}" aria-label="Retirer mon inscription" title="Retirer mon inscription" style="width:20px;height:20px;border-radius:50%;border:1px solid #d88080;background:none;color:#d88080;cursor:pointer;font-size:13px;line-height:1;padding:0;flex-shrink:0">×</button>` : ''}
+    ${s.user_id === S.me.id ? `<button data-act="unsign" data-id="${dateId}" aria-label="Retirer mon inscription" title="Retirer mon inscription" style="width:18px;height:18px;border:0;background:none;color:#7b8190;cursor:pointer;font-size:18px;line-height:1;padding:0;margin-top:-1px;flex-shrink:0">×</button>` : ''}
     <div>
       <div>${icon(s.fonction)} ${esc(s.char_name || s.pseudo)}</div>
       <div class="muted" style="font-size:12px">${esc([s.classe, s.spec].filter(Boolean).join(' · ')) || '—'}</div>
-      ${s.sr_items ? `<div class="gold-t" style="font-size:12px;margin-top:4px">${esc(s.sr_items)}</div>` : `<div class="muted" style="font-size:12px;margin-top:4px">Aucun SR</div>`}
+      ${s.sr_items && s.sr_items.length ? `<div style="font-size:12px;margin-top:4px">${s.sr_items.map(it => wowheadLink(it)).join(', ')}</div>` : `<div class="muted" style="font-size:12px;margin-top:4px">Aucun SR</div>`}
     </div>
   </div>`;
   const box = ([k, label, color]) => {
@@ -183,9 +183,9 @@ async function viewHome() {
   const lists = await Promise.all(dates.map(d => api(`/api/raid-dates/${d.id}/signups`)));
   const member = S.me.role === 'member';
   const card = (d, signups, i) => {
-    const srCount = signups.reduce((n, s) => n + (s.sr_items ? s.sr_items.split(', ').length : 0), 0);
-    return `<div class="card" style="margin:10px 0 18px;padding:0;overflow:hidden">
-      <div style="padding:26px 24px 22px;min-height:360px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.15),rgba(11,13,18,.85) 75%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center 20%/cover no-repeat">
+    const srCount = signups.reduce((n, s) => n + ((s.sr_items || []).length), 0);
+    return `<div class="card" style="max-width:760px;margin:10px auto 18px;padding:0;overflow:hidden">
+      <div style="padding:26px 24px 22px;min-height:300px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,13,18,.15),rgba(11,13,18,.85) 75%,#0b0d12),url('${RAID_IMG[d.raid_id] || ''}') center/cover no-repeat">
         <div class="eyebrow">${i === 0 ? 'PROCHAIN RAID' : 'RAID À VENIR'}</div>
         <h1 style="margin:6px 0 4px">${esc(d.raid_name)}</h1>
         <div class="muted" style="margin-bottom:14px">${fmt(d.date)} · ${esc(d.heure || '')}${d.note ? ' · ' + esc(d.note) : ''}</div>
